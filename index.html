@@ -2919,21 +2919,24 @@ function openRipple(e){
   const cities=new Set(e.n||[]);
   // the people at the centre of this moment, and whoever it touched
   const circle=new Set(ids);
+  // trace by the actual people and their family/aftermath — not loose bonds, which pull in unrelated lives
   const widen=p=>{if(!p)return;if(p.spouse)circle.add(p.spouse);for(const c of (p.children||[]))circle.add(c);for(const pa of (p.parents||[]))circle.add(pa);
-    const af=G.aftermath&&G.aftermath[p.id];if(af){[af.widow,af.heir,af.successor,af.awoke].forEach(x=>x&&circle.add(x));for(const id of (af.orphans||[]))circle.add(id);for(const id of (af.kin||[]))circle.add(id);for(const c of (af.close||[]))circle.add(c.id)}
-    const R=(typeof strongRels==='function')?strongRels(p):null;if(R){for(const k of ['foe','pal','crush'])if(R[k]&&R[k][0])circle.add(R[k][0].id)}};
+    const af=G.aftermath&&G.aftermath[p.id];if(af){[af.widow,af.heir,af.successor,af.awoke].forEach(x=>x&&circle.add(x));for(const id of (af.orphans||[]))circle.add(id);for(const id of (af.kin||[]))circle.add(id);for(const c of (af.close||[]))circle.add(c.id)}};
   for(const id of ids)widen(P(id));
   const dead=[...ids].map(id=>P(id)).filter(p=>p&&(p.status==='dead'||p.status==='gone'));
   const lookback=e.d-6*YD,horizon=e.d+8*YD;
-  const shares=e2=>{if(e2.n)for(const c of e2.n)if(cities.has(c))return true;const s=new Set(e2.cast||[]);for(const m of (e2.t||'').matchAll(/@(\d+)/g))s.add(+m[1]);for(const id of s)if(circle.has(id))return true;return false};
+  const focusCity=ids.size===0;   // only a pure city/world moment (no named people) follows the whole city
+  const shares=e2=>{const s=new Set(e2.cast||[]);for(const m of (e2.t||'').matchAll(/@(\d+)/g))s.add(+m[1]);for(const id of s)if(circle.has(id))return true;
+    if(focusCity&&e2.n)for(const c of e2.n)if(cities.has(c))return true;return false};
   const thread=[];for(const e2 of G.log){if(e2===e||e2.d<lookback||e2.d>horizon)continue;if(shares(e2))thread.push(e2)}
   thread.sort((a,b)=>a.d-b.d);
   const people=[...ids].map(id=>P(id)).filter(Boolean),cnames=[...cities].map(c=>NA(c)).filter(Boolean);
   // who they are, and their own story — shown even for a brand-new moment with no future yet
-  let spot='';
+  let spot='';const shownKeys=new Set();
   for(const p of people.slice(0,3)){const n=NA(p.n),R=(typeof strongRels==='function')?strongRels(p):null,bits=[];
     if(R){if(R.pal&&R.pal[0])bits.push('close to '+link(R.pal[0].id));if(R.foe&&R.foe[0])bits.push('at odds with '+link(R.foe[0].id));if(R.crush&&R.crush[0]&&isLive(p))bits.push('sweet on '+link(R.crush[0].id))}
     const life=(p.life||[]).filter(x=>x&&x.d!=null&&x.t!==e.t).sort((a,b)=>b.d-a.d).slice(0,p.fav?6:4);
+    for(const x of life)shownKeys.add(x.d+'|'+x.t);
     spot+=`<div class="box" style="margin:8px 0"><div><b>${link(p.id)}</b>${p.fav?' <span style="color:var(--acc)">★</span>':''} <span class="hint">${fateLine(p)}${isLive(p)&&n?' · '+esc(n.name):''}${isLive(p)&&(p.role||p.job)?' · '+esc(p.role||p.job):''}</span></div>`;
     if(bits.length)spot+=`<div class="hint" style="margin-top:3px">${bits.join(' · ')}</div>`;
     if(life.length)spot+=`<div class="hint" style="margin:5px 0 2px">Their story so far:</div>`+life.map(x=>`<div class="ent" style="font-size:12.5px"><b>${dstr(x.d)}</b> ${fmt(x.t)}</div>`).join('');
@@ -2947,7 +2950,8 @@ function openRipple(e){
     if(fam.length)famHTML+=`<h3>${esc((p.first||'')+' '+(p.last||'')).trim()}'s circle, after</h3>`+fam.map(([rl,id])=>`<div style="padding:2px 0">${link(id)} <span class="hint">${rl} · ${fateLine(P(id))}</span></div>`).join('')}
   const who=(people.length||cnames.length)?`<div class="hint" style="margin:8px 0">Following ${[...people.map(p=>link(p.id)),...cnames.map(n=>ncolLink(n))].join(', ')} and those closest to them</div>`:'';
   // the wider thread around the moment — the lead-up, the immediate fallout, then the years after
-  const before=thread.filter(x=>x.d<e.d),sameDay=thread.filter(x=>x.d===e.d),later=thread.filter(x=>x.d>e.d),tl=s=>s.map(e2=>`<div class="ent"><b>${dstr(e2.d)}</b> ${fmt(e2.t)}</div>`).join('');
+  const fresh=x=>!shownKeys.has(x.d+'|'+x.t);
+  const before=thread.filter(x=>x.d<e.d&&fresh(x)),sameDay=thread.filter(x=>x.d===e.d),later=thread.filter(x=>x.d>e.d&&fresh(x)),tl=s=>s.map(e2=>`<div class="ent"><b>${dstr(e2.d)}</b> ${fmt(e2.t)}</div>`).join('');
   const leadHTML=before.length?`<h3>What led here</h3>`+tl(before.slice(-24)):'';
   const nowHTML=sameDay.length?`<h3>Right away</h3>`+tl(sameDay.slice(0,20)):'';
   const flowHTML=later.length?`<h3>As the years passed</h3>`+tl(later.slice(0,40)):'';
