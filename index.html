@@ -205,6 +205,12 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <div class="bar"><button id="waveGo">Send the wave</button><button id="randv">One random citizen here</button></div>
 <div class="hint" id="wavemsg"></div>
 <div id="waves"></div></div></details>
+<details class="sec"><summary>Add a person</summary><div class="body"><div class="hint">Drop one specific person into a city as an ordinary resident (not a founder) and watch their life unfold. Only the name, birthday and sex you give are used; the rest is invented.</div>
+<div class="two"><div><label for="apF">First name</label><input type="text" id="apF" autocomplete="off"></div><div><label for="apL">Last name</label><input type="text" id="apL" autocomplete="off" placeholder="optional"></div></div>
+<div class="two"><div><label for="apDob">Birthday</label><input type="text" id="apDob" placeholder="1990-05-12 (optional)" autocomplete="off"></div><div><label for="apSex">Sex</label><select id="apSex"><option value="">Random</option><option value="M">Male</option><option value="F">Female</option></select></div></div>
+<label for="apCity">City</label><input type="text" id="apCity" list="nlist" autocomplete="off" placeholder="an existing city">
+<div class="bar"><button id="apGo">Add to the world</button></div>
+<div class="hint" id="apMsg"></div></div></details>
 <details class="sec"><summary>Recent additions</summary><div class="body"><div id="recent"></div></div></details>
 </div>
 <div class="pane" id="p-set" hidden>
@@ -613,6 +619,19 @@ function newCitizen(age,clan,o={}){
   giftFor(p,r,cl((clan?clan.gifted:.18)*eraA(),.02,.95));
   if(o.sex)p.sex=o.sex;if(o.wave){p.wave=o.wave;p.cid=o.cid;p.by=o.by;if(o.bm)p.bm=o.bm;p.code=styledId(p,seed)}
   assignJob(p);return p;
+}
+// drop a specific (non-founder) person into an existing city; born is precomputed so replay stays deterministic
+function addPersonTo(n,first,last,born,dob,sex,seed,ds){
+  const prev=N;N=n;
+  const p=makePerson({first:(first||'').trim()||null,last:(last||'').trim()||null,seedStr:seed,born:born,sexHint:(sex==='M'||sex==='F')?sex:undefined});
+  p.home=newHome();const hh=N.homes[p.home]||N.P.c;p.x=p.px=p.gx=hh[0];p.y=p.py=p.gy=hh[1];
+  applyClan(p,dateClan(ds||'2020-01-01'));
+  giftFor(p,mb(xmur3(seed+'|gift')()),cl(.18*eraA(),.02,.95));
+  if(dob){p.by=+dob.slice(0,4)||0;p.bm=+(dob.slice(5,7))||0}
+  p.cid=(G.cidSeq=(G.cidSeq||0)+1);p.code=styledId(p,seed);
+  assignJob(p);recentPush(p.id);
+  log(`${nm(p)} settled in ${nn(N)}.`,{m:1,cast:[p.id]});
+  N=prev;return p;
 }
 function ageFromDob(dob,seedStr){
   if(dob){const [Y,M,D]=dob.split('-').map(Number);const now=new Date();let age=now.getFullYear()-Y-((now.getMonth()+1<M||(now.getMonth()+1===M&&now.getDate()<D))?1:0);
@@ -1821,6 +1840,7 @@ function applyInput(ev){
   switch(ev.k){
     case 'acc':{const hits=(ev.hits||[]).map(h=>({city:NA(h.cid),add:h.add,delta:h.delta,count:h.count,portal:h.portal})).filter(h=>h.city&&!h.city.empty);if(hits.length){addDaily(hits,ev.ds,ev.tstr,ev.yr);cullPop()}break}
     case 'spawn':{const n=NA(ev.nid);if(n&&!n.empty){const prev=N;N=n;const p=newCitizen(ev.age,ev.clan?C(ev.clan):dateClan(ev.ds||'2020-01-01'),{seed:ev.seed});recentPush(p.id);if(ev.log)log(ev.log.replace('@NEW','@'+p.id),{m:1});N=prev}break}
+    case 'person':{const n=NA(ev.nid);if(n&&!n.empty)addPersonTo(n,ev.first,ev.last,ev.born,ev.dob,ev.sex,'add|'+ev.id+'|'+ev.nid,ev.ds);break}
     case 'pack':{try{loadPack(typeof ev.json==='string'?ev.json:JSON.stringify(ev.json))}catch(e){}break}
     case 'setsex':{const p=P(ev.pid);if(p&&(ev.sex==='M'||ev.sex==='F'))p.sex=ev.sex;break}
     case 'rename':{const p=P(ev.pid);if(p){if(ev.first)p.first=ev.first;if(ev.last)p.last=ev.last;}break}
@@ -2477,6 +2497,14 @@ $('#dailyGo').onclick=()=>{
   $('#dailymsg').innerHTML=`<b>${day}</b>${time?' · '+esc(time):''} — ${total} new newcomer${total!==1?'s':''} to ${hits.length} cit${hits.length!==1?'ies':'y'}.<br>${line}${miss.length?`<br><span style="color:var(--bad)">No city yet: ${esc(miss.join(', '))}</span>`:''}${living>9000?'<br>⚠ world is large; this may be capped':''}<br><span class="hint">${lastTxt} Tap again to confirm.</span>`;
 };
 $('#randv').onclick=()=>{const v=G.view&&NA(G.view);if(!v)return;N=v;const p=newCitizen(ri(18,45),dateClan(localDate()));recentPush(p.id);log(`${nm(p)} moved to ${nn(v)}.`,{m:1});N=null;after();sheetKind=['p',p.id];legend(p.id)};
+$('#apGo').onclick=()=>{
+  const f=($('#apF').value||'').trim(),l=($('#apL').value||'').trim(),dob=($('#apDob').value||'').trim(),sex=$('#apSex').value,cityNm=($('#apCity').value||'').trim(),msg=$('#apMsg');
+  if(!f){msg.textContent='Give at least a first name.';return}
+  const n=cityByName(cityNm);if(!n||n.empty){msg.textContent='Enter an existing city name (see the Cities tab).';return}
+  const sd='add|'+n.id+'|'+f+'|'+l,ao=ageFromDob(dob,sd),d=day(),doy=((d%YD)+YD)%YD,born=d-ao[0]*YD-((doy-ao[1]+YD)%YD);
+  queueInput('person',{nid:n.id,first:f,last:l,sex:sex||undefined,dob:dob||undefined,born,ds:localDate()});save();
+  msg.textContent=`${(f+' '+l).trim()} will arrive in ${n.name} shortly.`;$('#apF').value='';$('#apL').value='';$('#apDob').value='';
+};
 function loadSave(txt,el,label){try{let o=JSON.parse(txt);if(o.w){ARCH=o.a||{};o=o.w}else ARCH={};const g=unpack(o);if(!g.people||!g.nations)throw 0;G=g;migrate();HC.clear();G.lastReal=Date.now();sel=null;archDirty=true;save();G.dirty=true;size();ctrls();el.textContent='Loaded the world'}catch(e){el.textContent='Not a valid Zebranada save'}setTimeout(()=>el.textContent=label,2500)}
 $('#dl').onclick=()=>{G.lastReal=Date.now();const s=fullSave(),name=`leyline-${localDate()}.json`;
   try{const u=URL.createObjectURL(new Blob([s],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
