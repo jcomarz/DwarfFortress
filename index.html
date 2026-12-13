@@ -39,6 +39,8 @@ h1{font-size:22px;margin:0;color:var(--acc);font-weight:600}
 @media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
 #mapwrap{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#000;touch-action:pan-y}
 #mapwrap.zoomed{touch-action:none}
+.rip{display:inline-block;color:var(--dim);cursor:pointer;padding:0 4px;font-weight:600;border-radius:3px}
+.rip:hover{color:var(--acc);background:#ffffff10}
 #cv{width:100%;display:block;background:#000;cursor:pointer;transform-origin:0 0;will-change:transform}
 #mapzoomhint{position:absolute;top:6px;right:8px;z-index:3;font:600 11px/1.3 "IBM Plex Mono",monospace;color:var(--acc);background:#000a;border-radius:4px;padding:2px 7px;pointer-events:none;opacity:0;transition:opacity .25s}
 #mapwrap.zoomed #mapzoomhint{opacity:1}
@@ -1583,7 +1585,7 @@ function worldSeason(){
       const fr=live.filter(o=>o!==n&&ndist(o,n)<20&&nrel(o,n).v>0);
       if(ad.length&&fr.length){const p=pick(ad),d=pick(fr);relocate(p,d);N=d;log(`${nm(p)} left ${nn(n)} for a fresh start in ${nn(d)}.`,{m:1});N=null}}
   }
-  if(s===1&&live.length>1)arcaneCup(live);
+  if(s===1&&live.length>1&&G.world.magicOn)arcaneCup(live);
   if(s===2)graduation(live);
 }
 /* ---------- the Arcane Cup: a secret magical sport with teams, positions, stats, salaries & transfers ---------- */
@@ -1602,7 +1604,7 @@ const CUP_MOVES={
 };
 function blankCup(pos){return {pos,apps:0,goals:0,saves:0,mvp:0,titles:0}}
 function cupTeam(n){
-  const prev=N;N=n;const pool=here().filter(p=>p.gift&&p.status==='here'&&ageOf(p)>=16&&ageOf(p)<52);N=prev;
+  const prev=N;N=n;const pool=here().filter(p=>p.status==='here'&&ageOf(p)>=16&&ageOf(p)<52);N=prev;  // gifted are the stars, but ordinary athletes fill out the squad
   if(pool.length<2)return null;
   const used=new Set(),squad=[];
   for(const pos of CUP_POS){let best=null,bs=-1e9;for(const p of pool){if(used.has(p.id))continue;const s=pos.fit(p)+rnd()*2;if(s>bs){bs=s;best=p}}
@@ -1617,6 +1619,8 @@ function cupMatch(A,B,seasonGoals){
   const ws=2+Math.floor(rnd()*4),ls=Math.floor(rnd()*Math.max(1,ws-1));
   for(const t of [A,B])for(const s of t.squad){s.p.cup=s.p.cup||blankCup(s.pos.k);s.p.cup.apps++}
   const scorers=win.squad.filter(s=>s.pos.k!=='keeper'),lk=lose.squad.find(s=>s.pos.k==='keeper'),hl=[];
+  // the Cup is lethal magic — rarely a player is killed mid-match
+  if(chance(.025)){const vic=pick([...A.squad,...B.squad]).p;if(vic&&isLive(vic)){const vn=NA(vic.n);if(vn){const pv=N;N=vn;die(vic,pick(['was killed when a Cup channel went wild','died in a collision of wards mid-match','took a fatal backlash in the Arcane Cup']));N=pv;hl.push({t:`Tragedy in the Cup — ${nm(vic)} of ${nn(vn)} was killed mid-match.`,cast:[vic.id]})}}}
   for(let g=0;g<ws;g++){const s=pick(scorers.length?scorers:win.squad);s.p.cup.goals++;if(seasonGoals)seasonGoals[s.p.id]=(seasonGoals[s.p.id]||0)+1;
     if(g===0){const mv=pick(CUP_MOVES[s.pos.k]||CUP_MOVES.striker);
       hl.push({t:`${nm(s.p)} (${s.pos.nm}, ${nn(win.n)}) ${mv}${lk?` past ${nm(lk.p)} of ${nn(lose.n)}`:''}.`,cast:[s.p.id,lk&&lk.p.id].filter(Boolean)})}}
@@ -1680,8 +1684,14 @@ function clash(a,b,r){
   r.war.n++;const how=pick(CLASH),aw=A.s*(.7+rnd()*.6)>B.s*(.7+rnd()*.6);
   const [Wn,Ln,Ws,Ls]=aw?[a,b,A,B]:[b,a,B,A];r.war.sc+=aw?1:-1;
   const hero=Ws.f[0];N=Wn;log(`${nn(Wn)} beat ${nn(Ln)} ${how}. ${nm(hero)} led the way.`,{w:1,k:'battle',cc:[Wn.id,Ln.id],cast:[hero.id]});setTitle(hero,'Champion of '+Wn.name);N=null;
-  N=Ln;if(how.includes('duel')&&chance(.15))die(Ls.f[0],`was killed ${how}`);for(const p of here())p.mood=Math.max(-100,p.mood-8);Ln.wealth=Math.max(0,Ln.wealth-1);Ln.prestige=Math.max(0,Ln.prestige-1);N=null;
-  N=Wn;for(const p of here())p.mood=Math.min(100,p.mood+7);N=null;Wn.prestige+=3;Wn.wealth+=1;Wn.materials=(Wn.materials||0)+2;
+  // real casualties — war kills real people, the losers hardest
+  N=Ln;let fell=0;
+  for(const p of Ls.f.slice())if(p.status==='here'&&chance(.25)){die(p,`fell in the fighting with ${Wn.name}`);fell++}
+  if(how.includes('duel')&&Ls.f[0]&&Ls.f[0].status==='here'&&chance(.3)){die(Ls.f[0],`was killed ${how}`);fell++}
+  if(chance(.2)){const civ=pick(here().filter(q=>q.status==='here'&&ageOf(q)>=16));if(civ){die(civ,`was caught in the fighting with ${Wn.name}`);fell++}}
+  for(const p of here())p.mood=Math.max(-100,p.mood-8);Ln.wealth=Math.max(0,Ln.wealth-1);Ln.prestige=Math.max(0,Ln.prestige-1);N=null;
+  N=Wn;for(const p of Ws.f.slice())if(p!==hero&&p.status==='here'&&chance(.09)){die(p,`fell in the fighting with ${Ln.name}`);fell++}
+  for(const p of here())p.mood=Math.min(100,p.mood+7);N=null;Wn.prestige+=3;Wn.wealth+=1;Wn.materials=(Wn.materials||0)+2;
   if(Math.abs(r.war.sc)>=3||r.war.n>=5){const w=r.war.sc>0?a:r.war.sc<0?b:null;endFeud(a,b,r,w,Math.abs(r.war.sc)>=3)}
 }
 function endFeud(a,b,r,winner,decisive){
@@ -2090,7 +2100,7 @@ function renderLog(){
       out.sort((a,b)=>a.d-b.d);src=out}
   } else src=mode==='who'?sp.life:mode==='nat'?G.log.filter(e=>e.n&&e.n.includes(v.id)):G.log.filter(e=>e.w);
   const list=src.slice(-250).reverse();G._repList=list;
-  $('#log').innerHTML=list.map((e,i)=>e.k?`<div class="ent rep" data-rep="${i}"><b>${dstr(e.d)}</b> <span class="repk" style="color:${REPCOL[e.k]||'var(--acc)'}">${REPICON[e.k]||'▶'} watch</span> ${fmt(e.t)}</div>`:`<div class="ent"><b>${dstr(e.d)}</b>${fmt(e.t)}</div>`).join('')||empty;
+  $('#log').innerHTML=list.map((e,i)=>{const rip=`<span class="rip" data-ripple="${i}" title="See what followed">⇢</span>`;return e.k?`<div class="ent rep"><b>${dstr(e.d)}</b> ${rip} <span class="repk" data-rep="${i}" style="color:${REPCOL[e.k]||'var(--acc)'}">${REPICON[e.k]||'▶'} watch</span> ${fmt(e.t)}</div>`:`<div class="ent"><b>${dstr(e.d)}</b> ${rip} ${fmt(e.t)}</div>`}).join('')||empty;
 }
 function personRow(p){const a=ageOf(p),c=C(p.clan),n=NA(p.n);
   const st=p.status==='here'?esc(p.role||p.job):p.status==='away'?'abroad':p.status==='refugee'?'refugee':p.status==='dead'?'died '+dstr(p.endDay).replace('Year ','Y'):'gone';
@@ -2263,6 +2273,7 @@ document.addEventListener('click',e=>{
   const c=e.target.closest('[data-clan]');if(c){sheetKind=['c',c.dataset.clan];clanSheet(c.dataset.clan);return}
   const ve=e.target.closest('[data-venue]');if(ve){const [ni,vi]=ve.dataset.venue.split('|').map(Number),nn2=NA(ni);if(nn2&&nn2.estab&&nn2.estab[vi]){venueSheet(ni,nn2.estab[vi]);return}}
   const n=e.target.closest('[data-nation]');if(n){sheetKind=['n',+n.dataset.nation];nationSheet(+n.dataset.nation);return}
+  const rip=e.target.closest('[data-ripple]');if(rip){const en=G._repList&&G._repList[+rip.dataset.ripple];if(en)openRipple(en);return}
   const rpv=e.target.closest('[data-rep]');if(rpv){const en=G._repList&&G._repList[+rpv.dataset.rep];if(en)replayEvent(en);return}
   const rpt=e.target.closest('[data-rept]');if(rpt){const en=G._repTab&&G._repTab[+rpt.dataset.rept];if(en)replayEvent(en);return}
   if(!e.target.closest('#search'))$('#gqr').style.display='none';});
@@ -2697,6 +2708,20 @@ function identifyTile(n,x,y){if(x<0||y<0||x>=W||y>=H)return null;const ch=n.map[
   const hi=n.homes.findIndex(hh=>hh[0]===x&&hh[1]===y);
   if(hi>=0){const res=[];for(const id of n.mem){const p=G.people[id];if(p&&p.status==='here'&&p.home===hi)res.push(p)}return {title:ch==='▒'?'An apartment block':'A house',ids:res.map(p=>p.id),body:res.length?'Home to '+res.length+' '+(res.length>1?'people':'person'):'Empty right now'};}
   return {title:GLYPH[ch]||'open ground',body:''};}
+function openRipple(e){
+  if(!e)return;sheetKind=null;
+  const ids=new Set();for(const m of (e.t||'').matchAll(/@(\d+)/g))ids.add(+m[1]);
+  const cities=new Set(e.n||[]);
+  const horizon=e.d+6*YD;
+  const shares=e2=>{if(e2.n)for(const c of e2.n)if(cities.has(c))return true;for(const m of (e2.t||'').matchAll(/@(\d+)/g))if(ids.has(+m[1]))return true;return false};
+  const after=[];for(const e2 of G.log){if(e2===e||e2.d<e.d||e2.d>horizon)continue;if(shares(e2))after.push(e2)}
+  after.sort((a,b)=>a.d-b.d);
+  const people=[...ids].map(id=>P(id)).filter(Boolean),cnames=[...cities].map(c=>NA(c)).filter(Boolean);
+  const who=(people.length||cnames.length)?`<div class="hint" style="margin:8px 0">Threads following ${[...people.map(p=>link(p.id)),...cnames.map(n=>ncolLink(n))].join(', ')}</div>`:'';
+  const body=after.length?`<h3>What followed</h3>`+after.slice(0,40).map(e2=>`<div class="ent"><b>${dstr(e2.d)}</b>${fmt(e2.t)}</div>`).join(''):'<div class="hint" style="margin-top:8px">No ripples traced — this moment left no mark on the same people or cities within six years.</div>';
+  $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2>Ripple</h2><button id="x">Close</button></div><div class="box" style="margin:8px 0"><b>${dstr(e.d)}</b> ${fmt(e.t)}</div>${who}${body}`;
+  openSheet();
+}
 function showPlace(info){sheetKind=null;$('#card').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2>${esc(info.title)}</h2><button id="x">Close</button></div>${info.body?`<div class="hint" style="margin-top:6px">${esc(info.body)}</div>`:''}${info.ids&&info.ids.length?'<div style="margin-top:6px">'+info.ids.slice(0,8).map(id=>link(id)).join(', ')+'</div>':''}<div class="hint" style="margin-top:10px">Tip: tap <b>Key</b> under the map to see what every symbol means.</div>`;openSheet();}
 function nationPaper(id){
   const n=NA(id);if(!n)return;sheetKind=null;const prevN=N;N=n;
