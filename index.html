@@ -1049,7 +1049,7 @@ function reincarnate(p){
   }
   // soul lineage: preserve the life that just ended before this soul begins a new one
   p.pastLives=p.pastLives||[];
-  p.pastLives.push({name:p.first+' '+p.last,born:p.born,endDay:p.endDay,cause:p.cause,title:p.title||null,status:p.status,aft:(G.aftermath&&G.aftermath[p.id])||null,life:(p.life||[]).map(e=>({d:e.d,t:e.t}))});
+  p.pastLives.push({name:p.first+' '+p.last,born:p.born,endDay:p.endDay,cause:p.cause,title:p.title||null,status:p.status,aft:(G.aftermath&&G.aftermath[p.id])||null,life:(p.life||[]).filter(e=>e&&e.d!=null).map(e=>({d:e.d,t:e.t}))});
   if(p.pastLives.length>8)p.pastLives.shift();
   if(G.aftermath&&G.aftermath[p.id]){delete G.aftermath[p.id];if(G.aftIds){const ai=G.aftIds.indexOf(p.id);if(ai>=0)G.aftIds.splice(ai,1)}}
   p.lifeNo=(p.lifeNo||1)+1;p.life=[];p.title=null;p.vow=null;delete p.beast;p.hex=0;   // reborn as an ordinary citizen, a clean slate
@@ -2131,7 +2131,7 @@ function renderLog(){
     else{const seen=new Set(),out=[];
       for(const e of G.log.slice(-2000)){let hit=e.n&&e.n.some(id=>favC.has(id));if(!hit)for(const m of e.t.matchAll(/@(\d+)/g))if(favP.has(+m[1])){hit=true;break}if(hit&&!seen.has(e)){seen.add(e);out.push(e)}}
       for(const id of favP){const p=G.people[id];if(p&&p.life)for(const e of p.life)if(!seen.has(e)){seen.add(e);out.push(e)}}
-      out.sort((a,b)=>a.d-b.d);src=out}
+      src=out.filter(e=>e&&e.d!=null).sort((a,b)=>a.d-b.d)}
   } else src=mode==='who'?sp.life:mode==='nat'?G.log.filter(e=>e.n&&e.n.includes(v.id)):G.log.filter(e=>e.w);
   const list=src.slice(-250).reverse();G._repList=list;
   $('#log').innerHTML=list.map((e,i)=>{const rip=`<span class="rip" data-ripple="${i}" title="See what followed">⇢</span>`;return e.k?`<div class="ent rep"><b>${dstr(e.d)}</b> ${rip} <span class="repk" data-rep="${i}" style="color:${REPCOL[e.k]||'var(--acc)'}">${REPICON[e.k]||'▶'} watch</span> ${fmt(e.t)}</div>`:`<div class="ent"><b>${dstr(e.d)}</b> ${rip} ${fmt(e.t)}</div>`}).join('')||empty;
@@ -2223,7 +2223,7 @@ function legend(id){
   ${items.length?secHTML('owns','Possessions',items.map(i=>`<div>${i.magic?'<span style="color:var(--arc)">✧</span> ':''}'${esc(i.name)}', a ${esc(i.kind)}${i.maker!==id?' made by '+link(i.maker):''}</div>`).join('')):''}
   ${(p.status==='dead'&&G.aftermath&&G.aftermath[id])?secHTML('aftermath','Aftermath of their death',aftermathHTML(G.aftermath[id])):''}
   ${(p.pastLives&&p.pastLives.length)?secHTML('past','Past lives ('+p.pastLives.length+')',pastLivesHTML(p)):''}
-  ${secHTML('life','Life',p.life.slice().reverse().map(e=>`<div class="ent"><b>${dstr(e.d)}</b>${fmt(e.t)}</div>`).join(''))}`;
+  ${secHTML('life','Life',p.life.filter(e=>e&&e.d!=null).slice().reverse().map(e=>`<div class="ent"><b>${dstr(e.d)}</b>${fmt(e.t)}</div>`).join(''))}`;
   openSheet();
   const fb=$('#favBtn');if(fb)fb.onclick=()=>{const nv=!p.fav;queueInput('fav',{pid:id,on:nv,d:day()});p.fav=nv;p.favSince=nv?day():null;save();legend(id);G.dirty=true};
   {const setG=s=>{if(vwOn)return;queueInput('setsex',{pid:id,sex:s});p.sex=s;G.dirty=true;legend(id);};const sm=$('#sexM'),sf=$('#sexF');if(sm)sm.onclick=()=>setG('M');if(sf)sf.onclick=()=>setG('F');
@@ -2575,14 +2575,14 @@ function relSentence(p,q,r){r=r||{};const f=q.first,P=pron(p);
   return `${P.S} ${P.v('know')} ${f} well enough.`;
 }
 function countBonds(p){const n=NA(p.n);if(!n)return 0;let c=0;for(const id of n.mem){if(id===p.id)continue;const k=p.id<id?p.id+'-'+id:id+'-'+p.id;const r=G.rels[k];if(r&&(r.bf||r.f||r.riv||r.en||Math.abs(r.a)>=25))c++}return c}
-function ambitionLines(p){const out=[],a=ageOf(p),P=pron(p),S=P.S,T=P.s;
-  if(p.vow)out.push({master:`${S} ${P.are} set on becoming the best in the city at ${P.p} craft.`,revenge:`${S} ${P.are} nursing a score to settle with ${(P(p.vow.t)||{}).first||'an old foe'}.`,journey:`${S} ${P.v('dream')} of leaving the city behind to see the world.`,build:`${S} ${P.v('mean')} to build something the city will remember.`,lead:`${S} ${P.are} convinced ${T} could run this city better than anyone.`,love:`${S} ${P.pl?'have':'has'} sworn ${T} will not grow old alone.`}[p.vow.k]);
-  if(p.career){const t=TRACKS[p.career.k];if(t&&p.career.rk<t.ranks.length-1)out.push(`${S} ${P.are} climbing the ${t.nm.toLowerCase()} ladder — eyes on ${t.ranks[p.career.rk+1]}.`);else if(t)out.push(`${S} ${P.pl?'have':'has'} reached the summit of ${t.nm.toLowerCase()}, as ${t.ranks[p.career.rk]}.`)}
-  else if(p.t.ambition>.5)out.push(`${S} ${P.are} hungry for more than ${P.p} station.`);
-  if(p.t.curiosity>.5)out.push(`${S} ${P.v('itch')} to explore — new streets, new ideas, new faces.`);
-  if(p.gift&&(!p.vow||p.vow.k!=='master'))out.push(`${S} ${P.are} quietly learning to master ${P.p} gift without the ordinary world noticing.`);
-  if(p.prophecy&&!p.prophecy.done)out.push({title:`A seer promised ${P.o} fame across the world.`,lead:`A seer foretold ${T} would lead one day.`,far:`A seer warned ${T} would die far from home.`,old:`A seer said ${T} would outlive everyone ${T} know${P.pl?'':'s'}.`}[p.prophecy.k]);
-  if(!out.length)out.push(a<16?`Mostly ${T} just ${P.v('want')} to grow up at ${P.p} own pace.`:`For now ${T} ${P.are} content to keep the days steady.`);
+function ambitionLines(p){const out=[],a=ageOf(p),PR=pron(p),S=PR.S,T=PR.s;
+  if(p.vow)out.push({master:`${S} ${PR.are} set on becoming the best in the city at ${PR.p} craft.`,revenge:`${S} ${PR.are} nursing a score to settle with ${(P(p.vow.t)||{}).first||'an old foe'}.`,journey:`${S} ${PR.v('dream')} of leaving the city behind to see the world.`,build:`${S} ${PR.v('mean')} to build something the city will remember.`,lead:`${S} ${PR.are} convinced ${T} could run this city better than anyone.`,love:`${S} ${PR.pl?'have':'has'} sworn ${T} will not grow old alone.`}[p.vow.k]);
+  if(p.career){const t=TRACKS[p.career.k];if(t&&p.career.rk<t.ranks.length-1)out.push(`${S} ${PR.are} climbing the ${t.nm.toLowerCase()} ladder — eyes on ${t.ranks[p.career.rk+1]}.`);else if(t)out.push(`${S} ${PR.pl?'have':'has'} reached the summit of ${t.nm.toLowerCase()}, as ${t.ranks[p.career.rk]}.`)}
+  else if(p.t.ambition>.5)out.push(`${S} ${PR.are} hungry for more than ${PR.p} station.`);
+  if(p.t.curiosity>.5)out.push(`${S} ${PR.v('itch')} to explore — new streets, new ideas, new faces.`);
+  if(p.gift&&(!p.vow||p.vow.k!=='master'))out.push(`${S} ${PR.are} quietly learning to master ${PR.p} gift without the ordinary world noticing.`);
+  if(p.prophecy&&!p.prophecy.done)out.push({title:`A seer promised ${PR.o} fame across the world.`,lead:`A seer foretold ${T} would lead one day.`,far:`A seer warned ${T} would die far from home.`,old:`A seer said ${T} would outlive everyone ${T} know${PR.pl?'':'s'}.`}[p.prophecy.k]);
+  if(!out.length)out.push(a<16?`Mostly ${T} just ${PR.v('want')} to grow up at ${PR.p} own pace.`:`For now ${T} ${PR.are} content to keep the days steady.`);
   return out;
 }
 function influenceLine(p){const n=NA(p.n),bits=[];
