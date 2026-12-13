@@ -203,7 +203,8 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <div class="hint">Careers allowed (tap to toggle)</div><div class="bar" id="trackToggles"></div>
 <div class="hint">Forces (tap to toggle)</div><div class="bar" id="forceToggles"></div>
 <div class="hint">Changes take effect going forward — turning magic on means gifted children start being born, so magic grows back over a generation.</div></div></details>
-<details class="sec"><summary>Live view on another device</summary><div class="body"><div class="hint">Let other people watch this world live without touching it. On the device running the world, tap <b>Broadcast</b>. Viewers open the link below (or enter the same Firebase URL and room and tap <b>Follow</b>). Only this device advances the world and picks up leaderboard changes; viewers re-compute everything locally, so after the first load they use almost no data. Works in the downloaded file only — the claude.ai preview blocks outside connections.</div>
+<details class="sec"><summary>Live view on another device</summary><div class="body"><div class="hint">Let other people watch this world live without touching it. On the device running the world, tap <b>Broadcast</b>. Viewers fill in the same Firebase URL + room below and tap <b>Follow room</b> — or just open the viewer link. Only this device advances the world and picks up leaderboard changes; viewers re-compute everything locally, so after the first load they use almost no data. Works from a downloaded or hosted file — the claude.ai preview blocks outside connections.</div>
+<div class="two"><div><label for="fbUrl">Firebase URL</label><input type="text" id="fbUrl" placeholder="https://xxx.firebaseio.com" autocomplete="off"></div><div><label for="fbRoom">Room</label><input type="text" id="fbRoom" placeholder="e.g. FVHA" autocomplete="off"></div></div>
 <div class="bar"><button id="fbBroadcast">Broadcast this world</button><button id="fbFollow">Follow room</button></div>
 <div class="hint">Viewer link: <span id="viewerLink" style="color:var(--acc);word-break:break-all"></span></div>
 <div class="bar"><button id="fbPush">Back up once</button><button id="fbPull">Restore once</button></div>
@@ -217,8 +218,7 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <details class="sec"><summary>Keyword triggers</summary><div class="body"><div class="hint">When watched scratchpad text contains a keyword, fire a world event — e.g. <b>ISSUE:</b> → a disaster. The event lands in that player's city when the name matches, otherwise a random city.</div>
 <div class="bar"><input id="trKw" placeholder="Keyword, e.g. ISSUE:" autocomplete="off" style="flex:1;min-width:120px"><select id="trEffect" style="min-width:120px"><option value="disaster">→ Disaster</option><option value="newcomers">→ Newcomers</option><option value="boom">→ Boom (morale)</option><option value="feud">→ Feud</option></select><button id="trAdd">Add</button></div>
 <div id="trList"></div></div></details>
-<details class="sec"><summary>Live feed (counters)</summary><div class="body"><div class="hint">Reads two plain counters from your Firebase room and spawns anonymous citizens when a number ticks up. Only the numbers are read — no names, codes, or capture details. Decreases and resets never remove anyone. Works in the downloaded file; the claude.ai preview blocks outside connections.</div>
-<div class="two"><div><label for="fbUrl">Firebase URL</label><input type="text" id="fbUrl" placeholder="https://xxx.firebaseio.com" autocomplete="off"></div><div><label for="fbRoom">Room</label><input type="text" id="fbRoom" autocomplete="off"></div></div>
+<details class="sec"><summary>Live feed (counters)</summary><div class="body"><div class="hint">Reads two plain counters from your Firebase room and spawns anonymous citizens when a number ticks up. Only the numbers are read — no names, codes, or capture details. Decreases and resets never remove anyone. Uses the <b>Firebase URL + room</b> from the "Live view on another device" section above. Works from a downloaded or hosted file; the claude.ai preview blocks outside connections.</div>
 <label for="fbName">Your player name</label><input type="text" id="fbName" autocomplete="off">
 <label for="fbAuth">Auth token (only if your room is not public-read)</label><input type="text" id="fbAuth" autocomplete="off">
 <div class="bar"><button id="fbGo">Connect</button><button id="fbStop">Disconnect</button></div>
@@ -2639,7 +2639,7 @@ document.addEventListener('visibilitychange',()=>{if(!G)return;if(document.hidde
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
   try{G=await loadStored()}catch(e){G=null}
   if(!G||!G.people||!G.nations)newWorld(String(Date.now()));else{migrate();catchUp()}
-  const qp=new URLSearchParams(location.search),viewRoom=qp.get('view'),viewFb=qp.get('fb');
+  const qp=new URLSearchParams(location.search),hp=new URLSearchParams((location.hash||'').replace(/^#/,'')),viewRoom=qp.get('view')||hp.get('view'),viewFb=qp.get('fb')||hp.get('fb');
   if(!viewRoom&&G.feed&&G.feed.on)feedStart();anniversaries();size();ctrls();addEventListener('resize',size);renderAdd();
   if(viewRoom){if($('#fbRoom'))$('#fbRoom').value=viewRoom;if(viewFb&&$('#fbUrl'))$('#fbUrl').value=viewFb;size();ctrls();G.dirty=true;renderLog();requestAnimationFrame(frame);vwStart(viewRoom);return;}
   try{const sm=localStorage.getItem('leyline.sync');if(sm==='push'){localStorage.setItem('leyline.sync','')} /* never silently resume broadcasting — it must be tapped on */ else if(sm==='follow'&&fbCfg()){const r=(($('#fbRoom')&&$('#fbRoom').value)||'').trim();if(r)vwStart(r)}}catch(e){}
