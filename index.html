@@ -1436,11 +1436,17 @@ function policeWork(n){
       if(chance(.22)){const dest=nations().filter(x=>x!==n&&!x.empty);if(dest.length){const d=pick(dest);log(`The offender slipped out of ${nn(n)} and vanished toward ${nn(d)}.`,{w:1});relocate(perp,d);n.flags.manhunt=0}}
     }}
 }
-function arrest(n,perp,c,cops){const det=cops.filter(x=>x!==perp).sort((a,b)=>b.career.rk-a.career.rk)[0],manhunt=n.flags.manhunt===perp.id;
-  log(`${det?nm(det)+' cracked it':'The case broke'}: ${nm(perp)} was arrested for ${c.t}${manhunt?', ending the manhunt':''}.`,{w:c.sev>=4||manhunt});
+function arrest(n,perp,c,cops){const det=cops.filter(x=>x!==perp).sort((a,b)=>b.career.rk-a.career.rk)[0],manhunt=n.flags.manhunt===perp.id,victim=c.v&&G.people[c.v];
+  log(`${det?nm(det)+' cracked it':'The case broke'}: ${nm(perp)} was arrested for ${c.t}${manhunt?', ending the manhunt':''}.`,{w:c.sev>=4||manhunt,k:'arrest',cast:[perp.id,...(det?[det.id]:[]),...(victim?[victim.id]:[])]});
   if(det&&det.career){det.career.xp+=c.sev*2;det.fame+=c.sev;if(c.sev>=5)setTitle(det,'the one who caught '+perp.first)}
-  if(manhunt){n.flags.manhunt=0;const pv=N;N=n;for(const id of n.mem){const q=G.people[id];if(q&&q.status==='here')q.mood+=8}N=pv}
+  if(manhunt){n.flags.manhunt=0;const pv=N;N=n;for(const id of n.mem){const q=G.people[id];if(q&&q.status==='here')q.mood+=8}N=pv;
+    log(`${nn(n)} exhaled — the dread that had hung over the streets lifted once ${nm(perp)} was behind bars.`,{w:1,cast:[perp.id]});}
+  // immediate aftermath, written as its own events so the ripple shows it at once and can trace it later
+  const sp=perp.spouse&&G.people[perp.spouse],sentence=c.sev>=3?ri(6,20):c.sev>=2?ri(2,6):1;
   perp.status='gone';perp.endDay=day();perp.cause='was sent to prison for '+c.t;remMem(perp);detach(perp);
+  log(`${nm(perp)} was sent down${sentence>1?` for ${sentence} years`:' for a short stretch'}${sp&&sp.status==='here'?`, leaving ${nm(sp)} behind`:''}.`,{m:1,cast:[perp.id,...(sp&&sp.status==='here'?[sp.id]:[])]});
+  if(victim&&victim.status==='here'&&(c.kind==='theft'||c.kind==='assault'))log(`${nm(victim)} got some measure of justice for ${c.kind==='theft'?'the robbery':'the attack'}.`,{m:1,cast:[victim.id,perp.id]});
+  if(det&&(c.sev>=4||manhunt))log(`${nm(det)}'s name went round ${nn(n)} as the one who brought ${nm(perp)} in.`,{m:1,cast:[det.id,perp.id]});
 }
 function happening(){
   const all=here(),ad=adults();if(all.length<3||!ad.length)return;
@@ -2916,12 +2922,14 @@ function openRipple(e){
     for(const pa of (p.parents||[]))if(P(pa))fam.push(['Parent',pa]);
     if(fam.length)famHTML+=`<h3>${esc((p.first||'')+' '+(p.last||'')).trim()}'s circle, after</h3>`+fam.map(([rl,id])=>`<div style="padding:2px 0">${link(id)} <span class="hint">${rl} · ${fateLine(P(id))}</span></div>`).join('')}
   const who=(people.length||cnames.length)?`<div class="hint" style="margin:8px 0">Following ${[...people.map(p=>link(p.id)),...cnames.map(n=>ncolLink(n))].join(', ')} and those closest to them</div>`:'';
-  // the wider thread around the moment — the lead-up, then what followed
-  const before=thread.filter(x=>x.d<e.d),after=thread.filter(x=>x.d>=e.d),tl=s=>s.map(e2=>`<div class="ent"><b>${dstr(e2.d)}</b> ${fmt(e2.t)}</div>`).join('');
-  const leadHTML=before.length?`<h3>What led here</h3>`+tl(before.slice(-30)):'';
-  const flowHTML=after.length?`<h3>What followed</h3>`+tl(after.slice(0,40)):'';
-  const nothing=(!spot&&!aftHTML&&!famHTML&&!before.length&&!after.length)?`<div class="hint" style="margin-top:8px">${(people.length||cnames.length)?'Their story is only beginning — nothing else is recorded around this yet.':'This is a moment of atmosphere — it names no one to follow.'}</div>`:'';
-  $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2>Ripple</h2><button id="x">Close</button></div><div class="box" style="margin:8px 0"><b>${dstr(e.d)}</b> ${fmt(e.t)}</div>${who}${spot}${aftHTML}${famHTML}${leadHTML}${flowHTML}${nothing}`;
+  // the wider thread around the moment — the lead-up, the immediate fallout, then the years after
+  const before=thread.filter(x=>x.d<e.d),sameDay=thread.filter(x=>x.d===e.d),later=thread.filter(x=>x.d>e.d),tl=s=>s.map(e2=>`<div class="ent"><b>${dstr(e2.d)}</b> ${fmt(e2.t)}</div>`).join('');
+  const leadHTML=before.length?`<h3>What led here</h3>`+tl(before.slice(-24)):'';
+  const nowHTML=sameDay.length?`<h3>Right away</h3>`+tl(sameDay.slice(0,20)):'';
+  const flowHTML=later.length?`<h3>As the years passed</h3>`+tl(later.slice(0,40)):'';
+  const grows=(people.length||cnames.length)?`<div class="hint" style="margin-top:10px">This thread is live — reopen it later and “As the years passed” fills in as the world runs.</div>`:'';
+  const nothing=(!spot&&!aftHTML&&!famHTML&&!before.length&&!sameDay.length&&!later.length)?`<div class="hint" style="margin-top:8px">${(people.length||cnames.length)?'Their story is only beginning — nothing else is recorded around this yet.':'This is a moment of atmosphere — it names no one to follow.'}</div>`:'';
+  $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2>Ripple</h2><button id="x">Close</button></div><div class="box" style="margin:8px 0"><b>${dstr(e.d)}</b> ${fmt(e.t)}</div>${who}${spot}${aftHTML}${famHTML}${leadHTML}${nowHTML}${flowHTML}${nothing||grows}`;
   openSheet();
 }
 function showPlace(info){sheetKind=null;$('#card').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2>${esc(info.title)}</h2><button id="x">Close</button></div>${info.body?`<div class="hint" style="margin-top:6px">${esc(info.body)}</div>`:''}${info.ids&&info.ids.length?'<div style="margin-top:6px">'+info.ids.slice(0,8).map(id=>link(id)).join(', ')+'</div>':''}<div class="hint" style="margin-top:10px">Tip: tap <b>Key</b> under the map to see what every symbol means.</div>`;openSheet();}
