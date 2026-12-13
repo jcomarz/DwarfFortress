@@ -843,7 +843,7 @@ function eachCity(f){for(const id of G.nids){const n=NA(id);if(n.empty)continue;
 function step(){
   G.tick++;const h=G.tick%24,d=day();
   pumpInputs();
-  if(h===0){eachCity(newDay);deepLifePass();if(d%SD===0){worldSeason();reviveFallenAuto();if(d%YD)pruneRels()}if(d%YD===0){eraDrift();prune();captureCheckpoint()}}
+  if(h===0){eachCity(newDay);deepLifePass();soulArcPass();if(d%SD===0){worldSeason();reviveFallenAuto();if(d%YD)pruneRels()}if(d%YD===0){eraDrift();prune();captureCheckpoint()}}
   const v=G.view&&NA(G.view);const _rsView=G.rs;   // isolate view/movement RNG from the canonical lockstep stream
   if(v&&!v.empty){N=v;const phase=h<7||h>=23?'home':h<17?'work':'eve',canP=speed<=10&&!G._bulk;
     for(const p of here()){p.px=p.x;p.py=p.y;
@@ -912,6 +912,27 @@ function deepLifePass(){
   for(const p of favs){if(budget<=0)break;
     const tenure=Math.max(0,day()-(p.favSince||day())),depth=cl(.18+tenure/(YD*3),.18,.8);  // deepens over ~3 years as a favorite
     if(chance(depth)){const pv=N;N=NA(p.n);if(N){try{deepLife(p)}catch(e){}budget--}N=pv}}
+}
+function soulArcPass(){
+  // a reborn founder's soul comes of age and chooses: chase the seat it once founded, or live its own life
+  for(const id of G.ids){const p=G.people[id];
+    if(!p||!p.key||!isLive(p)||(p.lifeNo||1)<2)continue;
+    if(p.soulArc&&p.soulArc.decided)continue;
+    const a=ageOf(p);if(a<18)continue;
+    if(a<=30&&!chance(.10+(a-18)/60))continue;        // resolves between 18 and ~30
+    const n=NA(p.n);if(!n||n.empty)continue;
+    const pv=N;N=n;const pr=pron(p);
+    const pull=(p.t.ambition||0)+(p.t.bravery||0)*.5+rnd()*1.2-.3;
+    if(pull>.5){
+      p.soulArc={decided:true,path:'power'};if(!p.vow)p.vow={k:'lead',d:day()};
+      log(pick([`${nm(p)} feels a pull older than ${pr.p} own life — the soul that founded ${nn(n)} wants its seat back. ${pr.S} will seek the mayoralty.`,`Something in ${nm(p)} answers to ${nn(n)}'s founding. ${pr.S} has set ${pr.self} on the path to lead it once more.`,`${nm(p)} has stopped pretending to be ordinary. The old ambition has woken, and ${nn(n)}'s seat is the goal.`]),{w:1,k:'soularc',cast:[p.id]});
+    } else {
+      p.soulArc={decided:true,path:'own'};p.mood=cl((p.mood||0)+6,-100,100);p.t.ambition=cl((p.t.ambition||0)-.3,-1,1);
+      const calling=pick(['quiet craft','love and friends','the open road','making art','the work itself, done well','raising a family']);
+      log(pick([`${nm(p)} turned ${pr.p} back on the founder's legacy — ${nn(n)} is ${pr.p} to live in, not to rule. ${pr.S} wants a life of ${calling}, nothing grander.`,`The old line could have claimed ${nm(p)}, but ${pr.s} chose ${pr.self}. No seat, no crown — just a life lived ${pr.p} own way, for ${calling}.`,`${nm(p)} let the founder's mantle fall. ${pr.S} would rather have ${calling} than ${nn(n)}'s gavel.`]),{w:1,k:'soularc',cast:[p.id]});
+    }
+    N=pv;
+  }
 }
 function newDay(){
   const d=day(),doy=d%YD;
@@ -1154,7 +1175,7 @@ function reincarnate(p){
   p.pastLives.push({name:p.first+' '+p.last,born:p.born,endDay:p.endDay,cause:p.cause,title:p.title||null,status:p.status,aft:(G.aftermath&&G.aftermath[p.id])||null,life:(p.life||[]).filter(e=>e&&e.d!=null).map(e=>({d:e.d,t:e.t}))});
   if(p.pastLives.length>8)p.pastLives.shift();
   if(G.aftermath&&G.aftermath[p.id]){delete G.aftermath[p.id];if(G.aftIds){const ai=G.aftIds.indexOf(p.id);if(ai>=0)G.aftIds.splice(ai,1)}}
-  p.lifeNo=(p.lifeNo||1)+1;p.life=[];p.title=null;p.vow=null;delete p.beast;p.hex=0;   // reborn as an ordinary citizen, a clean slate
+  p.lifeNo=(p.lifeNo||1)+1;p.life=[];p.title=null;p.vow=null;delete p.beast;p.hex=0;p.soulArc={decided:false};   // reborn as an ordinary citizen, a clean slate — with a choice ahead
   p.born=day()-ri(18,24)*YD;                                      // a genuine new lifetime: reborn young, not elderly
   if(p.spouse){const sp0=G.people[p.spouse];if(sp0&&sp0.spouse===p.id)sp0.spouse=null;p.spouse=null}  // the old bond doesn't carry over
   p.status='here';p.endDay=null;p.cause=null;p.hurt=0;if((p.mood||0)<10)p.mood=10;
@@ -1346,6 +1367,8 @@ function election(first,old){
   else if(old)log(`${nm(w)} won the special election in ${nn(N)} after ${nm(old)}'s term ended. First act: ${txt.toLowerCase()}.`,{w:1});
   else log(changed?`${nm(w)} won the mayoral race in ${nn(N)} with ${pct}% of the vote${inc&&inc.status==='here'?`, unseating ${nm(inc)}`:ru?`, beating ${nm(ru)}`:''}. First act: ${txt.toLowerCase()}.`:`${nm(w)} was re-elected mayor of ${nn(N)} with ${pct}% of the vote.`,{w:changed?1:0,m:!changed});
   if(changed){prestige(w.clan,5);fulfil(w,'lead');if(w.vow&&w.vow.k==='lead')w.vow=null}
+  if(changed&&w.key&&(w.lifeNo||1)>=2&&w.soulArc&&w.soulArc.path==='power'&&!w.soulArc.fulfilled){w.soulArc.fulfilled=true;
+    log(`${nm(w)} has reclaimed the seat ${pron(w).p} soul once founded — the line comes full circle in ${nn(N)}.`,{w:1,k:'soularc',cast:[w.id]});}
 }
 function stats(){const h=here();return{pop:h.length,kids:h.filter(p=>ageOf(p)<18).length,threats:N.stats.threats,hurts:N.stats.hurts,war:Object.entries(G.nrel).some(([k,r])=>r.war&&k.split('|').includes(String(N.id)))}}
 
@@ -2316,7 +2339,7 @@ function legend(id){
   const lbl=r=>r.en?'sworn enemy':r.riv?'rival':r.bf?'best friend':r.f?'friend':r.court?'dating':r.a>0?'fond':'dislikes';
   const vowTxt=v=>v.k==='master'?`to be the best in town at ${v.s==='arcana'?'their magic':v.s}`:v.k==='revenge'?`that ${link(v.t)} would pay`:v.k==='journey'?'to see the world':v.k==='build'?'to finish what they started building':v.k==='lead'?'to become mayor':'not to grow old alone';
   $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="color:${ccol(c)}">${esc(p.first+' '+p.last)}${p.title?' <span style="font-size:15px;color:var(--dim)">'+esc(p.title)+'</span>':''}</h2>
-  <div class="hint">${n?fmt(nn(n))+(n.ruler===id?' (mayor)':n.founder===id?' (founder)':'')+' · ':''}${c?fmt(cn(c.key))+' · ':''}Born ${dstr(p.born)}${p.lifeNo>1?' · '+ord(p.lifeNo)+' life':''}<br>${st}</div>
+  <div class="hint">${n?fmt(nn(n))+(n.ruler===id?' (mayor)':n.founder===id?' (founder)':'')+' · ':''}${c?fmt(cn(c.key))+' · ':''}Born ${dstr(p.born)}${p.lifeNo>1?' · '+ord(p.lifeNo)+' life':''}${p.lifeNo>1&&p.soulArc&&p.soulArc.decided?' · '+(p.soulArc.path==='power'?(p.soulArc.fulfilled?'reclaimed the founder’s seat':'chasing the founder’s seat'):'walking their own path'):''}<br>${st}</div>
   ${p.code?`<div class="hint">ID ${esc(p.code)}${p.wave?' · '+esc(dlabel(p.wave))+' wave':' · founder'} · born ${p.bm?['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][p.bm]+' ':''}${p.by}</div>`:p.cid?`<div class="hint">Citizen ${p.cid} · ${esc(dlabel(p.wave))} wave</div>`:''}</div><button id="x">Close</button></div>
   <div class="bar"><button data-pin="${id}">Show on map</button><button id="favBtn">${p.fav?'★ Favorited':'☆ Favorite'}</button>${!vwOn&&isLive(p)?`<button id="sexM" class="${p.sex==='M'?'on':''}">♂ Male</button><button id="sexF" class="${p.sex==='F'?'on':''}">♀ Female</button>`:''}</div>
   ${!vwOn&&isLive(p)?`<div class="bar"><input type="text" id="renFirst" value="${esc(p.first)}" style="flex:1;min-width:90px" placeholder="First"><input type="text" id="renLast" value="${esc(p.last)}" style="flex:1;min-width:90px" placeholder="Last"><button id="renGo">Rename</button></div>`:''}
