@@ -154,6 +154,7 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <div>
 <canvas id="cv"></canvas>
 <div class="bar" id="speeds"></div>
+<div class="bar" id="timebar" hidden></div>
 <div class="hint" id="maphint">Tap a city to open it.</div>
 <div id="repbar" hidden><div class="hint" id="repcap" style="color:var(--ink)"></div><div class="bar" style="margin-top:4px"><button id="repAgain">↻ Replay</button><button id="repClose">Close</button></div></div>
 </div>
@@ -784,7 +785,7 @@ function eachCity(f){for(const id of G.nids){const n=NA(id);if(n.empty)continue;
 function step(){
   G.tick++;const h=G.tick%24,d=day();
   pumpInputs();
-  if(h===0){eachCity(newDay);if(d%SD===0){worldSeason();reviveFallenAuto();if(d%YD)pruneRels()}if(d%YD===0){eraDrift();prune()}}
+  if(h===0){eachCity(newDay);if(d%SD===0){worldSeason();reviveFallenAuto();if(d%YD)pruneRels()}if(d%YD===0){eraDrift();prune();captureCheckpoint()}}
   const v=G.view&&NA(G.view);const _rsView=G.rs;   // isolate view/movement RNG from the canonical lockstep stream
   if(v&&!v.empty){N=v;const phase=h<7||h>=23?'home':h<17?'work':'eve',canP=speed<=10&&!G._bulk;
     for(const p of here()){p.px=p.x;p.py=p.y;
@@ -1719,7 +1720,7 @@ function newWorld(seed){
   log('The world turned on its lights.',{w:1});
   foundCity(null,'Old Harbor');
 }
-function migrate(){if(!G.world){G.world=genWorld2(G.seed)}if(G.world.magicOn===undefined)G.world.magicOn=true;if(!G.world.tracks)G.world.tracks=TKEYS.slice();if(!G.world.disciplines)G.world.disciplines=Object.keys(DISC);if(!G.world.forces)G.world.forces=[];if(!G.world.premise)G.world.premise=worldPremise(G.world);G.recent=G.recent||[];G.packs=G.packs||[];for(const pk of G.packs)applyPackPools(pk);G._packEv=null;for(const n of Object.values(G.nations)){if(n.materials==null)n.materials=12;if(n.research==null)n.research=0;if(n.tech==null)n.tech=0;if(n.mstance==null)n.mstance=0;if(!n.cases)n.cases=[];if(!n.rubble)n.rubble=[];n.stats=n.stats||{threats:0,hurts:0,crimes:0,solved:0};if(n.stats.crimes==null)n.stats.crimes=0;if(n.stats.solved==null)n.stats.solved=0}for(const p of Object.values(G.people)){if(p.career===undefined)p.career=null;if(p.money==null)p.money=0;if(!p.owns)p.owns=[];if(p.housing==null)p.housing=0;if(p.psycho===undefined)p.psycho=false;if(p.fame==null)p.fame=0;if(!p.sex||p.sex==='U')p.sex=mb(xmur3('sex:'+(p.key||p.id))())()<.5?'M':'F';if(!p.orient){const q=mb(xmur3('or:'+(p.key||p.id))())();p.orient=q<.84?'het':q<.94?'homo':'bi'}}if(!G.era){G.era={arcana:.5,econ:.5,veil:.5,va:0,ve:0,vv:0,name:'ordinary times',since:0};G.era.name=eraName()}for(const n of Object.values(G.nations))if(!n.P)derive(n);else if(!n.lights)deriveLights(n);for(const n of Object.values(G.nations))ensureEstab(n);G.waves=G.waves||[];G.waveSeq=G.waveSeq||{};G.keyIdx=G.keyIdx||{};G.secrets=G.secrets||[];G.outposts=G.outposts||[];if(G.cap==null)G.cap=12000;if(G.protectKey==null)G.protectKey=true;if(!G.triggers)G.triggers=[{kw:'ISSUE:',effect:'disaster'}];G.aftermath=G.aftermath||{};G.aftIds=G.aftIds||[];G.refugees=G.refugees||[];G.threads=G.threads||[];G.threadSeq=G.threadSeq||0;G.cup=G.cup||{history:[]};G.inputLog=G.inputLog||[];G.dailyState=G.dailyState||{};if(G.inSeq==null)G.inSeq=G.inputLog.reduce((m,e)=>Math.max(m,e.id||0),0);markInputsApplied();for(const n of nations()){n.mapDirty=true;n._v=(n._v||0)+1}}
+function migrate(){if(!G.world){G.world=genWorld2(G.seed)}if(G.world.magicOn===undefined)G.world.magicOn=true;if(!G.world.tracks)G.world.tracks=TKEYS.slice();if(!G.world.disciplines)G.world.disciplines=Object.keys(DISC);if(!G.world.forces)G.world.forces=[];if(!G.world.premise)G.world.premise=worldPremise(G.world);G.recent=G.recent||[];G.packs=G.packs||[];for(const pk of G.packs)applyPackPools(pk);G._packEv=null;for(const n of Object.values(G.nations)){if(n.materials==null)n.materials=12;if(n.research==null)n.research=0;if(n.tech==null)n.tech=0;if(n.mstance==null)n.mstance=0;if(!n.cases)n.cases=[];if(!n.rubble)n.rubble=[];n.stats=n.stats||{threats:0,hurts:0,crimes:0,solved:0};if(n.stats.crimes==null)n.stats.crimes=0;if(n.stats.solved==null)n.stats.solved=0}for(const p of Object.values(G.people)){if(p.career===undefined)p.career=null;if(p.money==null)p.money=0;if(!p.owns)p.owns=[];if(p.housing==null)p.housing=0;if(p.psycho===undefined)p.psycho=false;if(p.fame==null)p.fame=0;if(!p.sex||p.sex==='U')p.sex=mb(xmur3('sex:'+(p.key||p.id))())()<.5?'M':'F';if(!p.orient){const q=mb(xmur3('or:'+(p.key||p.id))())();p.orient=q<.84?'het':q<.94?'homo':'bi'}}if(!G.era){G.era={arcana:.5,econ:.5,veil:.5,va:0,ve:0,vv:0,name:'ordinary times',since:0};G.era.name=eraName()}for(const n of Object.values(G.nations))if(!n.P)derive(n);else if(!n.lights)deriveLights(n);for(const n of Object.values(G.nations))ensureEstab(n);G.waves=G.waves||[];G.waveSeq=G.waveSeq||{};G.keyIdx=G.keyIdx||{};G.secrets=G.secrets||[];G.outposts=G.outposts||[];if(G.cap==null)G.cap=12000;if(G.protectKey==null)G.protectKey=true;if(!G.triggers)G.triggers=[{kw:'ISSUE:',effect:'disaster'}];G.aftermath=G.aftermath||{};G.aftIds=G.aftIds||[];G.refugees=G.refugees||[];G.threads=G.threads||[];G.threadSeq=G.threadSeq||0;G.cup=G.cup||{history:[]};G.timeline=G.timeline||[];G.inputLog=G.inputLog||[];G.dailyState=G.dailyState||{};if(G.inSeq==null)G.inSeq=G.inputLog.reduce((m,e)=>Math.max(m,e.id||0),0);markInputsApplied();for(const n of nations()){n.mapDirty=true;n._v=(n._v||0)+1}}
 
 /* ---------- storage ---------- */
 function emigrate(p){const n=NA(p.n);
@@ -1771,11 +1772,54 @@ function unpack(g){if(g&&g.packed){const E=g.E;g.log=g.log.map(i=>E[i]);for(cons
 const idb=(()=>{let dbp=null;const open=()=>dbp||(dbp=new Promise((res,rej)=>{const r=indexedDB.open('leyline',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
   return{get:k=>open().then(db=>new Promise((res,rej)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})),
     set:(k,v)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)}))}})();
-function save(){G.lastReal=Date.now();const s=pack();
+function save(){if(replayMode)return;G.lastReal=Date.now();const s=pack();
   idb.set(KEY,s).catch(()=>{$('#saveNote').textContent='Could not autosave here. Download a save file to keep this world.'});
   if(archDirty){archDirty=false;idb.set(AKEY,JSON.stringify(ARCH)).catch(()=>{archDirty=true})}}
 async function loadStored(){let s=null,a=null;try{s=await idb.get(KEY);a=await idb.get(AKEY)}catch(e){}ARCH=a?JSON.parse(a):{};return s?unpack(JSON.parse(s)):null}
 const fullSave=()=>`{"w":${pack()},"a":${JSON.stringify(ARCH)}}`;
+// ---- time machine: record yearly checkpoints so a world can be scrubbed/replayed ----
+function saveSansTimeline(){const tl=G.timeline;G.timeline=undefined;try{return fullSave()}finally{G.timeline=tl}}
+let replayMode=false,replayLive=null,replayTimeline=null,replayTip=0,replayIdx=-1,replayWasSpeed=1,capBusy=false;
+async function captureCheckpoint(){
+  if(replayMode||capBusy||typeof CompressionStream==='undefined')return;capBusy=true;
+  try{const tick=G.tick,d0=day();G.timeline=G.timeline||[];
+    if(G.timeline.length&&G.timeline[G.timeline.length-1].tick===tick)return;
+    const str=saveSansTimeline(),gz=await gzB64(str);                 // snapshot without the checkpoint list itself (no nesting blow-up)
+    if(gz){G.timeline.push({tick,day:d0,yr:Math.floor(d0/YD),pop:G.ids.reduce((t,id)=>{const p=G.people[id];return t+(p&&isLive(p)?1:0)},0),gz});thinTimeline();if(G.timeline.length===2&&!replayMode&&!vwOn)ctrls()}
+  }catch(e){}finally{capBusy=false}
+}
+function thinTimeline(){const t=G.timeline;if(!t||t.length<=48)return;const recent=t.slice(-18),old=t.slice(0,-18).filter((c,i)=>i%5===0);G.timeline=old.concat(recent).slice(-48)}
+function enterReplay(){
+  if(replayMode||vwOn||!(G.timeline&&G.timeline.length))return false;
+  replayLive=fullSave();replayTimeline=G.timeline;replayTip=G.tick;replayWasSpeed=speed||1;speed=0;replayMode=true;
+  document.body.classList.add('replay-mode');return true;
+}
+async function replayLoad(i){
+  if(!replayMode)return;i=cl(i|0,0,replayTimeline.length-1);const c=replayTimeline[i];if(!c)return;
+  try{loadWorld(await ungzB64(c.gz));}catch(e){return}
+  G.timeline=replayTimeline;replayIdx=i;G.dirty=true;size();renderLog();renderTimebar();
+}
+function replayNearIdx(){let best=0;for(let k=0;k<replayTimeline.length;k++)if(replayTimeline[k].tick<=G.tick)best=k;return best}
+function exitReplay(){
+  if(!replayMode)return;try{loadWorld(replayLive)}catch(e){}
+  replayLive=null;replayTimeline=null;replayMode=false;replayIdx=-1;speed=replayWasSpeed;
+  document.body.classList.remove('replay-mode');G.dirty=true;size();renderLog();ctrls();renderTimebar();
+}
+function renderTimebar(){const el=$('#timebar');if(!el)return;
+  if(!replayMode){el.hidden=true;el.innerHTML='';return}
+  el.hidden=false;const t=replayTimeline,i=replayIdx<0?replayNearIdx():replayIdx,c=t[i]||t[0];
+  const curYr=Math.floor(day()/YD)+1,live=G.ids.reduce((s,id)=>{const p=G.people[id];return s+(p&&isLive(p)?1:0)},0);
+  el.innerHTML=`<button id="rpStart" title="Jump to start">⏮</button><button id="rpPrev">◀ yr</button><button id="rpPlay">${speed>0?'⏸ Pause':'▶ Play'}</button><button id="rpFast" class="${speed>=240?'on':''}">⏩</button><button id="rpNext">yr ▶</button><button id="rpLive">Live ⏭</button>`
+    +`<input type="range" id="rpSlider" min="0" max="${Math.max(0,t.length-1)}" value="${i}" style="flex:1;min-width:120px;accent-color:var(--acc)">`
+    +`<span class="hint" id="rpLbl">Year ${curYr} · ${live} alive</span><button id="rpExit">Exit replay</button>`;
+  $('#rpSlider').oninput=e=>{speed=0;replayLoad(+e.target.value)};
+  $('#rpStart').onclick=()=>{speed=0;replayLoad(0)};
+  $('#rpPrev').onclick=()=>{speed=0;replayLoad((replayIdx<0?replayNearIdx():replayIdx)-1)};
+  $('#rpNext').onclick=()=>{speed=0;replayLoad((replayIdx<0?replayNearIdx():replayIdx)+1)};
+  $('#rpPlay').onclick=()=>{speed=speed>0?0:48;renderTimebar()};
+  $('#rpFast').onclick=()=>{speed=speed>=240?48:240;renderTimebar()};
+  $('#rpLive').onclick=exitReplay;$('#rpExit').onclick=exitReplay;
+}
 const syncSave=()=>`{"w":${pack()}}`;
 function catchUp(){
   const mins=(Date.now()-(G.lastReal||Date.now()))/60000,days=Math.min(Math.floor(mins/10),120);
@@ -2186,7 +2230,8 @@ function pinPerson(id){const p=P(id);if(!p)return;const n=NA(p.n);sel=id;if(n&&!
 const SPEEDS=[['Pause',0],['Play',2],['Fast',10],['Faster',48],['Blur',240]];
 function ctrls(){const v=G.view&&NA(G.view);
   $('#speeds').innerHTML=SPEEDS.map(([l,s])=>`<button data-s="${s}" class="${s===speed?'on':''}">${l}</button>`).join('')+'<button id="yr">Skip a year</button>'+(v?'<button id="cb">Color: '+(colorBy==='clan'?'house':colorBy)+'</button><button id="keyBtn">Key</button><button id="wm">World map</button>':'');
-  $('#yr').onclick=()=>{const n=G.lc||0;G._bulk=true;for(let i=0;i<YD*24;i++)step();G._bulk=false;banner(`A year passed. ${(G.lc||0)-n} new entries in the chronicle.`);save()};
+  if(!vwOn&&!replayMode&&G.timeline&&G.timeline.length>1){$('#speeds').insertAdjacentHTML('beforeend','<button id="histBtn">⏪ History</button>');$('#histBtn').onclick=()=>{if(enterReplay()){replayLoad(0);renderTimebar()}}}
+  $('#yr').onclick=()=>{const n=G.lc||0;G._bulk=true;for(let i=0;i<YD*24;i++)step();G._bulk=false;banner(`A year passed. ${(G.lc||0)-n} new entries in the chronicle.`);save();ctrls()};
   if(v){$('#cb').onclick=()=>{colorBy=colorBy==='mood'?'clan':colorBy==='clan'?'magic':'mood';$('#cb').textContent='Color: '+(colorBy==='clan'?'house':colorBy)};$('#wm').onclick=toWorld;const kb=$('#keyBtn');if(kb)kb.onclick=openKey}}
 $('#speeds').onclick=e=>{const b=e.target.closest('[data-s]');if(b){speed=+b.dataset.s;document.querySelectorAll('#speeds [data-s]').forEach(x=>x.classList.toggle('on',x===b))}};
 function tab(t){document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));for(const k of ['log','rep','nat','ppl','add','set'])$('#p-'+k).hidden=k!==t;if(t==='add'||t==='set')renderAdd();else if(t==='ppl')renderPeople();else if(t==='nat')renderNations();else if(t==='log')renderLog();else if(t==='rep')renderReplays();G.dirty=true}
@@ -2700,7 +2745,7 @@ function bcMsg(t){const m=$('#fbSyncMsg');if(m)m.textContent=t;}
 async function bcViewersPresent(){const w=await fbGet('live/watch');if(!w||typeof w!=='object')return 0;const now=Date.now();let n=0;for(const k in w){if(now-(w[k]||0)<20000)n++}return n;}
 async function bcKeyframe(){
   if(bcBusy)return;bcBusy=true;
-  try{bcKfId++;const tick=G.tick,save=fullSave(),gz=await gzB64(save);
+  try{bcKfId++;const tick=G.tick,save=saveSansTimeline(),gz=await gzB64(save);
     rebaseWorld();                                   // host adopts this keyframe as its basis
     bcKfTick=tick;bcKfHash=worldHash();
     G.inputLog=(G.inputLog||[]).filter(e=>e.t>tick); // prune inputs baked into the keyframe
@@ -2716,6 +2761,7 @@ async function bcMeta(){
   await fbPut('live/meta',{tick:G.tick,hash:worldHash(),kfId:bcKfId,kfTick:bcKfTick,kfHash:bcKfHash,lastInp,ver:APPVER,at:Date.now()});
 }
 async function bcTick(){
+  if(replayMode)return;                                 // never broadcast the replay view
   if(!fbCfg()){bcStop();return}
   if(bcBusy)return;
   bcCheckN++;
@@ -2794,7 +2840,11 @@ let lastUi=0,lastSave=Date.now();
 function frame(now){
   NOW=now;const dt=Math.min(now-last,250);last=now;
   if(replayState){drawBigReplay(now);requestAnimationFrame(frame);return}
-  if(vwOn){
+  if(replayMode){
+    if(speed>0){acc+=dt/1000*speed;let k=0;const t0=performance.now();while(acc>=1&&G.tick<replayTip&&k<400&&performance.now()-t0<40){step();acc--;k++}if(acc>=1)acc=0;
+      const lbl=$('#rpLbl');if(lbl){const live=G.ids.reduce((s,id)=>{const p=G.people[id];return s+(p&&isLive(p)?1:0)},0);lbl.textContent=`Year ${Math.floor(day()/YD)+1} · ${live} alive${G.tick>=replayTip?' · caught up to now':''}`}
+      if(G.tick>=replayTip){speed=0;renderTimebar()}}
+  } else if(vwOn){
     if(vwBusy){/* awaiting async keyframe adopt/pull */}
     else if(vwVerBad){if(vwPending)vwAdoptPending();}
     else{const limit=vwPending?Math.min(vwTarget,vwPending.tick):vwTarget;const t0v=performance.now();let kv=0,bud=800*(speed>8?4:speed>2?2:1);
@@ -2809,6 +2859,7 @@ function frame(now){
     $('#vname').innerHTML=v?`<span style="color:${ncol(v)}">${v.sigil} ${esc(v.name)}</span>`:'The world';
     $('#date').textContent=`${dstr(day())} · ${String(h).padStart(2,'0')}:00 · `+(v?`${v.mem.length} people`:`${nations().filter(alive).length} cities`)+` · ${G.era.name}`;
     const r=v&&v.ruler&&G.people[v.ruler];$('#rule').textContent=v?(r?`Mayor ${r.first} ${r.last}${v.law?' · '+v.law.txt:''}`:'No mayor')+(cityStatus(v)?' · '+cityStatus(v):''):`The age: ${eraDesc()}`;
+    if(replayMode){const lbl=$('#rpLbl');if(lbl){const live=G.ids.reduce((s,id)=>{const p=G.people[id];return s+(p&&isLive(p)?1:0)},0);lbl.textContent=`Year ${Math.floor(day()/YD)+1} · ${live} alive${G.tick>=replayTip?' · caught up to now':''}`;}const sl=$('#rpSlider');if(sl&&document.activeElement!==sl){const ni=replayNearIdx();if(+sl.value!==ni)sl.value=ni;}}
     if(G.dirty){G.dirty=false;if(!$('#p-log').hidden)renderLog();if(!$('#p-rep').hidden)renderReplays();if(!$('#p-nat').hidden)renderNations();if(!$('#p-add').hidden){renderRecent();renderFallen();renderTriggers()}
       if($('#sheet').style.display==='flex'&&sheetKind&&speed&&speed<40&&$('#card').scrollTop<20&&sheetKind[0]==='p'&&(document.activeElement||{}).id!=='pnote')legend(sheetKind[1])}}
   if(Date.now()-lastSave>30000){lastSave=Date.now();save()}
