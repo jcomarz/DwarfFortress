@@ -1562,10 +1562,79 @@ function worldSeason(){
   if(s===1&&live.length>1)arcaneCup(live);
   if(s===2)graduation(live);
 }
+/* ---------- the Arcane Cup: a secret magical sport with teams, positions, stats, salaries & transfers ---------- */
+// The Cup is a warded-arena duel-sport. Four roles, each drawing on different gifts and temperaments.
+const CUP_POS=[
+  {k:'striker', nm:'Striker', fit:p=>skill(p,'arcana')+(p.t.bravery||0)*3+(p.gift&&['Alchemy','Illusion','Charms'].includes(p.gift.d)?2:0)},
+  {k:'weaver',  nm:'Weaver',  fit:p=>skill(p,'arcana')+(p.t.curiosity||0)*3+(p.gift&&['Divination','Enchanting'].includes(p.gift.d)?2:0)},
+  {k:'keeper',  nm:'Keeper',  fit:p=>skill(p,'arcana')+(1-(p.t.temper||0))*2+(p.gift&&['Wards','Enchanting'].includes(p.gift.d)?3:0)},
+  {k:'wildcard',nm:'Wildcard',fit:p=>skill(p,'arcana')+(p.t.sociability||0)*3+(p.gift&&['Beastspeech','Illusion'].includes(p.gift.d)?2:0)}
+];
+const CUP_MOVES={
+  striker:['bent an illusion into the top corner','overloaded the wards and slammed it home','feinted and scored on the turn','buried a channel from the halfway line'],
+  weaver:['threaded a blind pass through three defenders','conjured an opening out of nothing','set up the score with a divined run'],
+  wildcard:['sent a spectral hound through the line to score','split into three and scored with the real one','charmed the ball clean out of the air'],
+  keeper:['pulled off a save no body should reach','threw up a ward at the last possible instant']
+};
+function blankCup(pos){return {pos,apps:0,goals:0,saves:0,mvp:0,titles:0}}
+function cupTeam(n){
+  const prev=N;N=n;const pool=here().filter(p=>p.gift&&p.status==='here'&&ageOf(p)>=16&&ageOf(p)<52);N=prev;
+  if(pool.length<2)return null;
+  const used=new Set(),squad=[];
+  for(const pos of CUP_POS){let best=null,bs=-1e9;for(const p of pool){if(used.has(p.id))continue;const s=pos.fit(p)+rnd()*2;if(s>bs){bs=s;best=p}}
+    if(best){used.add(best.id);squad.push({pos,p:best,rating:Math.max(1,pos.fit(best))})}}
+  if(squad.length<2)return null;
+  squad.sort((a,b)=>b.rating-a.rating);
+  const str=squad.reduce((t,s)=>t+s.rating,0)+((n.roles&&n.roles.coach)?2:0);
+  return {n,squad,str};
+}
+function cupMatch(A,B,seasonGoals){
+  const win=(A.str+rnd()*8)>=(B.str+rnd()*8)?A:B,lose=win===A?B:A;
+  const ws=2+Math.floor(rnd()*4),ls=Math.floor(rnd()*Math.max(1,ws-1));
+  for(const t of [A,B])for(const s of t.squad){s.p.cup=s.p.cup||blankCup(s.pos.k);s.p.cup.apps++}
+  const scorers=win.squad.filter(s=>s.pos.k!=='keeper'),lk=lose.squad.find(s=>s.pos.k==='keeper'),hl=[];
+  for(let g=0;g<ws;g++){const s=pick(scorers.length?scorers:win.squad);s.p.cup.goals++;if(seasonGoals)seasonGoals[s.p.id]=(seasonGoals[s.p.id]||0)+1;
+    if(g===0){const mv=pick(CUP_MOVES[s.pos.k]||CUP_MOVES.striker);
+      hl.push({t:`${nm(s.p)} (${s.pos.nm}, ${nn(win.n)}) ${mv}${lk?` past ${nm(lk.p)} of ${nn(lose.n)}`:''}.`,cast:[s.p.id,lk&&lk.p.id].filter(Boolean)})}}
+  if(lk){lk.p.cup.saves=(lk.p.cup.saves||0)+1+Math.floor(rnd()*3)}
+  return {win,lose,ws,ls,hl};
+}
+function cupPayAndTrade(teams){
+  // wages, scaled by rating + fame, drawn from the city's purse
+  for(const t of teams){let bill=0;for(const s of t.squad){const pay=Math.round(2+s.rating/3+(s.p.fame||0)/20);s.p.money=(s.p.money||0)+pay;bill+=pay}t.n.wealth=Math.max(0,(t.n.wealth||0)-Math.round(bill/6))}
+  // transfers: a star may sign with a richer, higher-prestige rival between seasons
+  const rich=teams.slice().sort((a,b)=>(b.n.prestige+b.n.wealth)-(a.n.prestige+a.n.wealth));
+  for(const from of teams){
+    if(!chance(.16))continue;
+    const star=from.squad[0];if(!star||!isLive(star.p)||star.p.key)continue;   // founders aren't for sale
+    const dest=rich.find(t=>t!==from&&t.n.prestige>from.n.prestige+1&&ndist(t.n,from.n)<26);
+    if(!dest)continue;const p=star.p,fromN=from.n,destN=dest.n,fee=Math.round(4+star.rating/2);
+    relocate(p,destN);destN.wealth=Math.max(0,destN.wealth-fee);fromN.wealth+=fee;p.money=(p.money||0)+Math.round(fee/2);
+    nrel(fromN,destN).v-=.12;
+    log(`${nm(p)}, ${nn(fromN)}'s star ${star.pos.nm.toLowerCase()}, signed with ${nn(destN)} for the coming season — a transfer ${nn(fromN)} will not soon forgive.`,{w:1,k:'cup',cast:[p.id],cc:[fromN.id,destN.id]});
+  }
+}
 function arcaneCup(live){
-  const entrants=[];for(const n of live){N=n;const c=adults().filter(p=>p.gift&&ageOf(p)<50).sort((a,b)=>(b.sk.arcana||0)+b.t.bravery-(a.sk.arcana||0)-a.t.bravery)[0];N=null;if(c)entrants.push([c,n,(c.sk.arcana||0)+c.t.bravery*2+rnd()*6+(n.roles.coach?1:0)])}
-  if(entrants.length<2)return;entrants.sort((a,b)=>b[2]-a[2]);const [[w,wn],[r,rn]]=entrants;
-  N=wn;log(`${nm(w)} of ${nn(wn)} won the Arcane Cup, beating ${nm(r)} of ${nn(rn)} in a final no ordinary person will ever hear about.`,{w:1,k:'cup',cast:[w.id,r.id],cc:[wn.id,rn.id]});setTitle(w,'Cup Champion');wn.prestige+=4;wn.wealth+=1;N=wn;for(const q of here())q.mood=Math.min(100,q.mood+8);N=null;
+  const teams=live.map(cupTeam).filter(Boolean);
+  if(teams.length<2)return;
+  teams.sort((a,b)=>b.str-a.str);
+  let field=teams.slice(0,8);const seasonGoals={},hl=[];let finalM=null;
+  while(field.length>1){const next=[];
+    for(let i=0;i<field.length;i+=2){if(i+1>=field.length){next.push(field[i]);continue}
+      const only2=field.length===2,m=cupMatch(field[i],field[i+1],seasonGoals);next.push(m.win);if(m.hl.length)hl.push(m.hl[0]);if(only2)finalM=m}
+    field=next}
+  const champTeam=field[0],champ=champTeam.n,runner=finalM?finalM.lose.n:null;
+  let mvpId=null,mvpG=-1;for(const id in seasonGoals)if(seasonGoals[id]>mvpG){mvpG=seasonGoals[id];mvpId=+id}
+  const mvp=mvpId&&P(mvpId),capt=champTeam.squad[0].p;
+  champ.prestige+=4;champ.wealth+=1;const prev=N;N=champ;for(const q of here())q.mood=Math.min(100,q.mood+8);N=prev;
+  for(const s of champTeam.squad){s.p.cup=s.p.cup||blankCup(s.pos.k);s.p.cup.titles=(s.p.cup.titles||0)+1;s.p.fame=(s.p.fame||0)+2}
+  if(mvp){mvp.cup=mvp.cup||blankCup('striker');mvp.cup.mvp=(mvp.cup.mvp||0)+1;mvp.fame=(mvp.fame||0)+5;if(!mvp.title&&mvp.cup.mvp>=2)setTitle(mvp,'the Cup Great')}
+  if(capt&&!capt.title&&(capt.cup.titles||0)>=2)setTitle(capt,'Cup Champion');
+  N=champ;log(`${nn(champ)} won the Arcane Cup${runner?`, beating ${nn(runner)} ${finalM.ws}–${finalM.ls} in a final no ordinary person will ever hear about`:''}.${mvp?` ${nm(mvp)} was the standout, with ${mvpG} goal${mvpG===1?'':'s'} across the tournament.`:''}`,{w:1,k:'cup',cast:[mvp&&mvp.id,capt&&capt.id].filter(Boolean),cc:[champ.id,runner&&runner.id].filter(Boolean)});N=prev;
+  for(const h of hl.slice(0,2))log(h.t,{w:1,cast:h.cast});
+  G.cup=G.cup||{history:[]};G.cup.champ=champ.id;G.cup.runner=runner&&runner.id;G.cup.topScorer=mvp?mvp.id:null;G.cup.topGoals=mvpG;G.cup.year=Math.floor(day()/YD);
+  G.cup.history=G.cup.history||[];G.cup.history.unshift({y:G.cup.year,champ:champ.id,runner:runner&&runner.id,mvp:mvp?mvp.id:null,g:mvpG});if(G.cup.history.length>12)G.cup.history.pop();
+  cupPayAndTrade(teams);
 }
 function graduation(live){
   const g=[];for(const n of live){N=n;for(const p of here())if(p.job==='arcane student'&&ageOf(p)===17)g.push([p,n]);N=null}
@@ -1634,7 +1703,7 @@ function newWorld(seed){
   log('The world turned on its lights.',{w:1});
   foundCity(null,'Old Harbor');
 }
-function migrate(){if(!G.world){G.world=genWorld2(G.seed)}if(G.world.magicOn===undefined)G.world.magicOn=true;if(!G.world.tracks)G.world.tracks=TKEYS.slice();if(!G.world.disciplines)G.world.disciplines=Object.keys(DISC);if(!G.world.forces)G.world.forces=[];if(!G.world.premise)G.world.premise=worldPremise(G.world);G.recent=G.recent||[];G.packs=G.packs||[];for(const pk of G.packs)applyPackPools(pk);G._packEv=null;for(const n of Object.values(G.nations)){if(n.materials==null)n.materials=12;if(n.research==null)n.research=0;if(n.tech==null)n.tech=0;if(n.mstance==null)n.mstance=0;if(!n.cases)n.cases=[];if(!n.rubble)n.rubble=[];n.stats=n.stats||{threats:0,hurts:0,crimes:0,solved:0};if(n.stats.crimes==null)n.stats.crimes=0;if(n.stats.solved==null)n.stats.solved=0}for(const p of Object.values(G.people)){if(p.career===undefined)p.career=null;if(p.money==null)p.money=0;if(!p.owns)p.owns=[];if(p.housing==null)p.housing=0;if(p.psycho===undefined)p.psycho=false;if(p.fame==null)p.fame=0;if(!p.sex||p.sex==='U')p.sex=mb(xmur3('sex:'+(p.key||p.id))())()<.5?'M':'F';if(!p.orient){const q=mb(xmur3('or:'+(p.key||p.id))())();p.orient=q<.84?'het':q<.94?'homo':'bi'}}if(!G.era){G.era={arcana:.5,econ:.5,veil:.5,va:0,ve:0,vv:0,name:'ordinary times',since:0};G.era.name=eraName()}for(const n of Object.values(G.nations))if(!n.P)derive(n);else if(!n.lights)deriveLights(n);for(const n of Object.values(G.nations))ensureEstab(n);G.waves=G.waves||[];G.waveSeq=G.waveSeq||{};G.keyIdx=G.keyIdx||{};G.secrets=G.secrets||[];G.outposts=G.outposts||[];if(G.cap==null)G.cap=12000;if(G.protectKey==null)G.protectKey=true;if(!G.triggers)G.triggers=[{kw:'ISSUE:',effect:'disaster'}];G.aftermath=G.aftermath||{};G.aftIds=G.aftIds||[];G.refugees=G.refugees||[];G.threads=G.threads||[];G.threadSeq=G.threadSeq||0;G.inputLog=G.inputLog||[];G.dailyState=G.dailyState||{};if(G.inSeq==null)G.inSeq=G.inputLog.reduce((m,e)=>Math.max(m,e.id||0),0);markInputsApplied();for(const n of nations()){n.mapDirty=true;n._v=(n._v||0)+1}}
+function migrate(){if(!G.world){G.world=genWorld2(G.seed)}if(G.world.magicOn===undefined)G.world.magicOn=true;if(!G.world.tracks)G.world.tracks=TKEYS.slice();if(!G.world.disciplines)G.world.disciplines=Object.keys(DISC);if(!G.world.forces)G.world.forces=[];if(!G.world.premise)G.world.premise=worldPremise(G.world);G.recent=G.recent||[];G.packs=G.packs||[];for(const pk of G.packs)applyPackPools(pk);G._packEv=null;for(const n of Object.values(G.nations)){if(n.materials==null)n.materials=12;if(n.research==null)n.research=0;if(n.tech==null)n.tech=0;if(n.mstance==null)n.mstance=0;if(!n.cases)n.cases=[];if(!n.rubble)n.rubble=[];n.stats=n.stats||{threats:0,hurts:0,crimes:0,solved:0};if(n.stats.crimes==null)n.stats.crimes=0;if(n.stats.solved==null)n.stats.solved=0}for(const p of Object.values(G.people)){if(p.career===undefined)p.career=null;if(p.money==null)p.money=0;if(!p.owns)p.owns=[];if(p.housing==null)p.housing=0;if(p.psycho===undefined)p.psycho=false;if(p.fame==null)p.fame=0;if(!p.sex||p.sex==='U')p.sex=mb(xmur3('sex:'+(p.key||p.id))())()<.5?'M':'F';if(!p.orient){const q=mb(xmur3('or:'+(p.key||p.id))())();p.orient=q<.84?'het':q<.94?'homo':'bi'}}if(!G.era){G.era={arcana:.5,econ:.5,veil:.5,va:0,ve:0,vv:0,name:'ordinary times',since:0};G.era.name=eraName()}for(const n of Object.values(G.nations))if(!n.P)derive(n);else if(!n.lights)deriveLights(n);for(const n of Object.values(G.nations))ensureEstab(n);G.waves=G.waves||[];G.waveSeq=G.waveSeq||{};G.keyIdx=G.keyIdx||{};G.secrets=G.secrets||[];G.outposts=G.outposts||[];if(G.cap==null)G.cap=12000;if(G.protectKey==null)G.protectKey=true;if(!G.triggers)G.triggers=[{kw:'ISSUE:',effect:'disaster'}];G.aftermath=G.aftermath||{};G.aftIds=G.aftIds||[];G.refugees=G.refugees||[];G.threads=G.threads||[];G.threadSeq=G.threadSeq||0;G.cup=G.cup||{history:[]};G.inputLog=G.inputLog||[];G.dailyState=G.dailyState||{};if(G.inSeq==null)G.inSeq=G.inputLog.reduce((m,e)=>Math.max(m,e.id||0),0);markInputsApplied();for(const n of nations()){n.mapDirty=true;n._v=(n._v||0)+1}}
 
 /* ---------- storage ---------- */
 function emigrate(p){const n=NA(p.n);
@@ -1673,7 +1742,7 @@ function worldHash(){           // deterministic checksum of canonical sim state
   const mf=f=>mix(Math.round((f||0)*100)|0),ms=s=>{s=''+s;for(let i=0;i<s.length;i++)mix(s.charCodeAt(i))};
   mix(G.rs);mix(G.tick);mix(G.nextId);mix(G.nextN);mix((G.refugees||[]).length);
   for(const t of (G.threads||[])){mix(t.nid);mix(t.stage);ms(t.kind)}
-  for(const id of G.ids){const p=G.people[id];if(!p)continue;mix(id);mix(p.n);ms(p.status);mix(p.born);mix(p.endDay||0);mf(p.mood);mix(p.spouse||0);ms(p.clan||'');ms(p.sex||'');mix(p.gift?p.gift.pow:0);mix(p.career?p.career.rk:63);mix((p.money||0)|0);mix(p.home||0);mix(p.hurt|0);mix(p.beast?1:0);mix((p.children||[]).length);mix(p.fame|0)}
+  for(const id of G.ids){const p=G.people[id];if(!p)continue;mix(id);mix(p.n);ms(p.status);mix(p.born);mix(p.endDay||0);mf(p.mood);mix(p.spouse||0);ms(p.clan||'');ms(p.sex||'');mix(p.gift?p.gift.pow:0);mix(p.career?p.career.rk:63);mix((p.money||0)|0);mix(p.home||0);mix(p.hurt|0);mix(p.beast?1:0);mix((p.children||[]).length);mix(p.fame|0);mix(p.cup?p.cup.goals|0:0)}
   for(const nid of G.nids){const n=G.nations[nid];if(!n)continue;mix(nid);mix(n.mem.length);mix((n.wealth||0)|0);mf(n.prestige);mix(n.tech|0);mix(n.ruler||0);mix(n.empty?1:0);mix((n.estab||[]).length);mf(n.mstance)}
   const rk=Object.keys(G.nrel).sort();for(const k of rk){const r=G.nrel[k];ms(k);mf(r.v);mix(r.war?1:0)}
   return h>>>0;
@@ -1989,7 +2058,7 @@ const popOf=n=>{N=n;const k=here().length;N=null;return k};
 function renderNations(){
   const list=nations().slice().sort((a,b)=>(a.empty-b.empty)||(b.prestige-a.prestige));
   const total=list.reduce((t,n)=>t+n.mem.length,0);
-  $('#nat').innerHTML=`<div class="box" style="margin-bottom:6px">${esc(G.world.premise)}<br><span class="hint">Careers here: ${(G.world.tracks||[]).map(k=>TRACKS[k].nm.toLowerCase()).join(', ')}, plus everyday trades.${G.world.magicOn?' Magic: '+G.world.disciplines.join(', ')+'.':' No magic in this world.'}</span></div><div class="hint" style="margin-bottom:6px">${list.filter(alive).length} cities · ${total} living · ${G.era.name}. Gold: sister cities · dotted: rail · red: feuds.</div>`+list.map(n=>{const r=n.ruler&&G.people[n.ruler];
+  $('#nat').innerHTML=`<div class="box" style="margin-bottom:6px">${esc(G.world.premise)}<br><span class="hint">Careers here: ${(G.world.tracks||[]).map(k=>TRACKS[k].nm.toLowerCase()).join(', ')}, plus everyday trades.${G.world.magicOn?' Magic: '+G.world.disciplines.join(', ')+'.':' No magic in this world.'}</span></div><div class="hint" style="margin-bottom:6px">${list.filter(alive).length} cities · ${total} living · ${G.era.name}. Gold: sister cities · dotted: rail · red: feuds.</div>${(()=>{if(!G.cup||!G.cup.champ)return '';const cn2=NA(G.cup.champ),ts=G.cup.topScorer&&P(G.cup.topScorer);return cn2?`<div class="box" style="margin-bottom:6px"><span style="color:var(--arc)">✦ Arcane Cup</span> — reigning champion <b>${esc(cn2.name)}</b>${ts?`. Top scorer: ${esc(ts.first+' '+ts.last)} (${G.cup.topGoals})`:''}.</div>`:''})()}`+list.map(n=>{const r=n.ruler&&G.people[n.ruler];
     return `<div class="row" data-nation="${n.id}"><span class="g" style="color:${n.empty?'#666':ncol(n)}">${n.empty?'×':n.sigil}</span><span>${esc(n.name)}<br><span class="hint">${r?'Mayor '+esc(r.first+' '+r.last):'no mayor'}${cityStatus(n)?' · '+esc(cityStatus(n)):''}</span></span><span class="s">${n.mem.length} people<br>prestige ${Math.round(n.prestige)}</span></div>`}).join('');
 }
 const virt=c=>Object.entries(c.virtues).map(([k,v])=>TRAITS[k][v>0?0:1]).join(' and ');
@@ -2039,6 +2108,7 @@ function legend(id){
   ${secHTML('family','Family tree',treeHTML(p))}
   ${p.sk?secHTML('skills','Skills',SK.concat(p.gift?['arcana']:[]).map(sk2=>`<div class="meter"><span style="width:84px">${sk2}</span><i><span style="left:0;width:${Math.min(100,skill(p,sk2)*6)}%${sk2==='arcana'?';background:var(--arc)':''}"></span></i>${Math.floor(skill(p,sk2))}</div>`).join('')):''}
   ${rels.length?secHTML('bonds','People in their life',rels.slice(0,12).map(([q,r])=>`<div>${link(q.id)} <span class="hint">${lbl(r)}${q.status!=='here'?' (gone)':''}</span></div>`).join('')):''}
+  ${(p.cup&&p.cup.apps)?secHTML('cup','Arcane Cup',`<div>${esc(ucf(p.cup.pos||'player'))} · ${p.cup.apps} app${p.cup.apps===1?'':'s'}${p.cup.goals?` · ${p.cup.goals} goal${p.cup.goals===1?'':'s'}`:''}${p.cup.saves?` · ${p.cup.saves} saves`:''}${p.cup.titles?` · ${p.cup.titles}× champion`:''}${p.cup.mvp?` · ${p.cup.mvp}× tournament MVP`:''}</div>${G.cup&&G.cup.topScorer===id?'<div class="hint">Reigning top scorer of the Cup.</div>':''}`):''}
   ${items.length?secHTML('owns','Possessions',items.map(i=>`<div>${i.magic?'<span style="color:var(--arc)">✧</span> ':''}'${esc(i.name)}', a ${esc(i.kind)}${i.maker!==id?' made by '+link(i.maker):''}</div>`).join('')):''}
   ${(p.status==='dead'&&G.aftermath&&G.aftermath[id])?secHTML('aftermath','Aftermath of their death',aftermathHTML(G.aftermath[id])):''}
   ${secHTML('life','Life',p.life.slice().reverse().map(e=>`<div class="ent"><b>${dstr(e.d)}</b>${fmt(e.t)}</div>`).join(''))}`;
