@@ -1314,13 +1314,30 @@ function happening(){
     case 'vision':{const p=ad.filter(q=>!q.vow&&q.t.curiosity>0&&N.ruler!==q.id)[0];if(!p)return;log(`${nm(p)} dreamed three nights running of a city made of glass and could not stop talking about it.`,{m:1});p.vow={k:'journey',d:day()};break}
     case 'manifest':{const k=all.filter(p=>p.gift&&!p.man&&ageOf(p)>=5);if(!k.length)return;const c=pick(k);c.man=1;
       log(`${nm(c)} ${pick(['made every light in the flat blink in time to a song','turned their cereal milk to hot chocolate in a tantrum','floated the family cat to the ceiling by accident','made the class goldfish sing'])}. Their parents finally understood.`,{m:1});break}
-    case 'breach':{const p=pick(gifted);if(!p)return;const disc=(p.gift&&p.gift.d)||'magic';
-      const spell=pick(['lost control of their '+disc,'let a '+disc+' spell slip','was caught working '+disc,'flubbed a '+disc+' charm','instinctively used '+disc]);
+    case 'breach':{const p=pick(gifted);if(!p)return;const n=N,disc=(p.gift&&p.gift.d)||'magic';
+      const kind=(p.t&&p.t.kindness)||0,temper=(p.t&&p.t.temper)||0,brave=(p.t&&p.t.bravery)||0,stance=cityStance(n),veil=G.era.veil;
+      const spell=pick(['lost control of their '+disc,'let a '+disc+' spell slip','was caught working '+disc,'flubbed a '+disc+' charm','instinctively used '+disc,"couldn't hide a flare of "+disc]);
       const where=pick(['on a crowded bus','in the middle of the farmers market','on a packed train platform','during a school assembly','in a parking lot full of people','at a football match','in a hospital waiting room','on the sidewalk at rush hour','in the middle of a wedding','at the bus depot']);
-      const n2=ri(8,60);
-      if(G.era.veil<.35){log(`${nm(p)} ${spell} ${where}. These days half the crowd just assumed it was a new phone feature.`,{k:'magic',cast:[p.id]});p.mood-=4;break}
-      const after=G.era.veil>.62?'With the whole city already whispering about magic, the Concealment Office worked through the night to bury it':pick(["The Concealment Office arrived within the hour and wiped everyone's memory of it","Memory-wipe teams fanned out before the clips could spread","The Concealment Office called it a gas leak and sent everyone home","Agents quietly confiscated the phones and swore the witnesses to silence","A convenient power cut gave the cleanup crews their cover"]);
-      log(`${nm(p)} ${spell} ${where}, in front of ${n2} ordinary people. ${after}.`,{k:'magic',cast:[p.id]});p.mood-=10;N.prestige=Math.max(0,N.prestige-(1+Math.round(G.era.veil*2)));break}
+      const n2=ri(8,60),r=rnd();
+      // barely hidden world, city not hostile → shrugged off
+      if(veil<.35&&stance>=-1){log(`${nm(p)} ${spell} ${where}. Half the crowd just assumed it was a new phone feature.`,{k:'magic',cast:[p.id]});p.mood-=3;nudgeStance(n,.2);break}
+      // hostile city, cruel caster, or a public loss of temper → fear, maybe a witch-hunt
+      if(veil>.5&&(stance<=-1||kind<-.3||(temper>.5&&r<.35))){
+        log(`${nm(p)} ${spell} ${where}, and this time the ${n2} who saw were afraid, not amazed.`,{k:'magic',cast:[p.id]});
+        p.mood-=8;nudgeStance(n,-1);n.prestige=Math.max(0,n.prestige-1);
+        if(!anyThread(n,'witchHunt')&&chance(.5))seedThread(n,'witchHunt',{spark:p.id});break}
+      // celebrated city, or a bold caster who leans in → local legend
+      if(stance>=1||(brave>.4&&r<.4)){
+        p.fame=(p.fame||0)+4;p.mood+=6;nudgeStance(n,.6);n.prestige+=1;
+        log(`${nm(p)} ${spell} ${where} — and ${nn(n)}, half in on the secret already, half cheered. ${ucf(pron(p).s)}'s a little famous now.`,{k:'magic',cast:[p.id]});break}
+      // a witness is won over rather than scared → a quiet believer, sometimes a circle
+      if(r<.35){const wit=pick(here().filter(q=>q!==p&&q.status==='here'&&!q.gift&&ageOf(q)>=10));
+        if(wit){rel(p,wit).a+=15;wit.mood+=8;nudgeStance(n,.4);
+          log(`${nm(wit)} watched ${nm(p)} ${spell} ${where} and, instead of running, asked to learn. ${nn(n)} has one more quiet believer.`,{k:'magic',cast:[p.id,wit.id]});
+          if(chance(.25))seedThread(n,'wonderCult',{seer:p.id});break}}
+      // default → a cover-up, which pushes the secret deeper
+      const after=veil>.62?'With the whole city already whispering about magic, the Concealment Office worked through the night to bury it':pick(["The Concealment Office arrived within the hour and wiped everyone's memory of it","Memory-wipe teams fanned out before the clips could spread","The Concealment Office called it a gas leak and sent everyone home","Agents quietly confiscated the phones and swore the witnesses to silence","A convenient power cut gave the cleanup crews their cover"]);
+      log(`${nm(p)} ${spell} ${where}, in front of ${n2} ordinary people. ${after}.`,{k:'magic',cast:[p.id]});p.mood-=10;n.prestige=Math.max(0,n.prestige-(1+Math.round(veil*2)));nudgeStance(n,-.2);break}
     case 'lottery':{const p=pick(ad);if(!chance(.3))return;p.money+=120;log(`${nm(p)} won the lottery. ${p.t.kindness>.2?pron(p).S+' paid off half the block\'s rent.':'Nobody saw '+pron(p).o+' at the bar again.'}`);p.mood+=40;break}
     case 'pivot':{const c=ad.filter(q=>ageOf(q)>=25&&ageOf(q)<60);const p=pick(c);if(!p)return;const avail=(G.world.tracks||TKEYS).filter(k=>!p.career||k!==p.career.k);if(!avail.length)return;const old=p.job,nt=pick(avail);startCareer(p,nt);p.career.k=nt;p.ws=nt;p.job=TRACKS[nt].ranks[0];assignSpots(p);p.mood+=8;log(`${nm(p)} walked away from life as ${article(old)} ${old} to start over as ${article(p.job)} ${p.job}.`,{m:1});break}
     case 'crime':{const perp=pick(ad.filter(q=>q.psycho||(q.money<4&&q.t.kindness<0)||(q.t.temper>.5&&q.t.kindness<-.2)));if(!perp)return;commitCrime(perp);break}
@@ -1356,6 +1373,7 @@ function arcaneAct(p){
     add(evil?3:1.2,()=>{const t=foe();if(t)transform(p,t,evil&&chance(.3))});
     add(good?2:.6,()=>{if(liv.length)transform(p,pick(liv),false)});
     add(good?2:1,()=>{for(const q of here())q.mood+=5;log(`${nm(p)} called every stray in ${nn(n)} to the square for one night. The whole city came to watch.`,{m:1,k:'magic',cast:[p.id]})});
+    add(1.3,()=>{const an=pick(['rat','crow','pigeon','cat','fox','gull']);if(seedThread(n,'talkingAnimals',{animal:an}))log(`${nm(p)} gave the ${an}s of ${nn(n)} human speech — "to see what they'd say," ${pron(p).s} told the first one that answered back.`,{w:1,k:'magic',cast:[p.id]})});
   } else if(disc==='Charms'){
     add(good?3:1,()=>{const t=low();if(!t)return;t.mood=Math.min(100,t.mood+45);t.money+=ri(5,25);log(`${nm(p)} granted ${nm(t)} what looked a great deal like a wish. Their luck turned overnight.`,{k:'magic',cast:[p.id,t.id]});rel(p,t).a+=20});
     add(.8,()=>{for(const q of here())q.mood+=6;n.prestige+=1;log(`${nm(p)} charmed all of ${nn(n)} into one good mood. Nobody could say why the day felt lighter.`,{m:1,k:'magic',cast:[p.id]})});
@@ -1378,6 +1396,79 @@ function arcaneAct(p){
   }
   if(!acts.length)return;let tot=0;for(const a of acts)tot+=a[0];let k=rnd()*tot;for(const a of acts){if((k-=a[0])<=0){a[1]();break}}
   if(chance(.3))G.era.veil=cl(G.era.veil+.02,0,1);
+}
+/* ---------- emergent magic threads (persistent, cascading consequences) ---------- */
+function ucf(s){return s?s[0].toUpperCase()+s.slice(1):s}
+function cityStance(n){return n.mstance||0}                     // -4 fearful … +4 celebratory
+function nudgeStance(n,d){n.mstance=cl((n.mstance||0)+d,-4,4)}
+function foodVenues(n){return (n.estab||[]).filter(v=>!v.shut&&['bar','cafe','noodle','diner'].includes(v.kind))}
+function anyThread(n,kind){return (G.threads||[]).some(t=>t.nid===n.id&&t.kind===kind)}
+function seedThread(n,kind,data){
+  if(!G.world.magicOn||!n||n.empty)return null;
+  G.threads=G.threads||[];if(anyThread(n,kind))return null;      // one arc of each kind per city at a time
+  const t={id:(G.threadSeq=(G.threadSeq||0)+1),nid:n.id,kind,stage:0,since:day(),data:data||{}};
+  G.threads.push(t);return t;
+}
+const THREADS_ADV={
+  // TALKING ANIMALS → the "rat rights" arc
+  talkingAnimals(t,n){
+    if(!chance(.5))return true;                                  // unfolds over seasons, not instantly
+    const an=t.data.animal||'rat',pl=an+'s',venues=foodVenues(n);
+    if(t.stage===0){t.stage=1;log(`The ${pl} of ${nn(n)} would not stop talking. At first nobody admitted hearing them.`,{w:1,k:'magic'});return true}
+    if(t.stage===1){t.stage=2;
+      if(venues.length){const v=pick(venues);vrec(v,`A parliament of ${pl} moved into ${v.name} and started ordering by name.`)}
+      for(const q of here())q.mood+=chance(.5)?2:-2;
+      log(`Talking ${pl} took over the food counters of ${nn(n)}. Half the city is charmed; half wants the exterminators.`,{w:1,k:'magic'});return true}
+    if(t.stage===2){t.stage=3;
+      const champ=pick(here().filter(q=>q.status==='here'&&q.t.kindness>.1))||pick(here().filter(q=>q.status==='here'));
+      t.data.champ=champ&&champ.id;
+      if(champ)log(`${nm(champ)} stood up for the ${pl} of ${nn(n)} — "${pick(['Rat Rights','a seat for the small','citizens of fur and feather','no cull in our name'])}," ${pron(champ).s} told the council.`,{w:1,k:'magic',cast:[champ.id]});
+      return true}
+    // stage 3 → resolve, weighted by how the city feels about magic
+    const roll=rnd()+cityStance(n)*.12;
+    if(roll>.58){nudgeStance(n,1);n.prestige+=2;const v=venues.length?pick(venues):null;if(v)vrec(v,`${ucf(an)} regulars won a standing table here — and a vote on the specials.`);
+      log(`${nn(n)} became the first city to seat its ${pl}. ${v?`'${v.name}' keeps a chair for them; `:''}people come just to argue politics with a ${an}.`,{w:1,k:'magic'});}
+    else if(roll<.22){nudgeStance(n,-1);const champ=t.data.champ&&P(t.data.champ);if(champ&&isLive(champ))champ.mood-=25;for(const q of here())q.mood-=3;
+      log(`${nn(n)} called the exterminators on its talking ${pl}. ${champ&&isLive(champ)?`${nm(champ)} has not forgiven the council.`:'The quiet afterward was its own kind of loud.'}`,{w:1,k:'magic',cast:champ?[champ.id]:[]});}
+    else log(`The ${pl} of ${nn(n)} slowly went quiet again as the magic that woke them thinned. A few old-timers still swear one says good morning.`,{w:1,k:'magic'});
+    return false;
+  },
+  // FEAR OF MAGIC → a witch-hunt
+  witchHunt(t,n){
+    if(!chance(.5))return true;
+    const gifted=here().filter(q=>q.status==='here'&&q.gift);
+    if(t.stage===0){t.stage=1;for(const q of gifted)q.mood-=4;log(`Fear of magic curdled in ${nn(n)}. Neighbours started watching neighbours for the gift.`,{w:1,k:'magic'});return true}
+    if(t.stage===1){t.stage=2;const acc=pick(gifted);t.data.acc=acc&&acc.id;
+      if(acc){acc.mood-=18;log(`${nm(acc)} was named a witch in ${nn(n)} and dragged before the council.`,{w:1,k:'magic',cast:[acc.id]})}
+      else{log(`The hunt in ${nn(n)} found no one to burn — the gifted had gone to ground.`,{w:1,k:'magic'});return false}
+      return true}
+    const acc=t.data.acc&&P(t.data.acc);
+    const defender=pick(here().filter(q=>q.status==='here'&&q.t.kindness>.3&&q!==acc));
+    if(defender&&rnd()+cityStance(n)*.1>.35){nudgeStance(n,1);if(acc&&isLive(acc)){acc.mood+=20;rel(defender,acc).a+=30}
+      log(`${nm(defender)} shamed ${nn(n)} out of its witch-hunt${acc&&isLive(acc)?`, and ${nm(acc)} walked free`:''}. The accusers slunk home.`,{w:1,k:'magic',cast:defender?[defender.id]:[]});}
+    else if(acc&&isLive(acc)){nudgeStance(n,-1);acc.status='gone';acc.endDay=day();acc.cause='fled a witch-hunt and never came back';remMem(acc);detach(acc);
+      log(`${nm(acc)} fled ${nn(n)} in the night, ahead of the mob. No one admits to driving ${pron(acc).o} out.`,{w:1,k:'magic',cast:[acc.id]});}
+    else log(`The witch-hunt in ${nn(n)} burned itself out with nothing to show.`,{w:1,k:'magic'});
+    return false;
+  },
+  // AWE → a circle of believers
+  wonderCult(t,n){
+    if(!chance(.45))return true;
+    const seer=t.data.seer&&P(t.data.seer);
+    if(t.stage===0){t.stage=1;log(`After what they saw, a few people in ${nn(n)} started gathering${seer&&isLive(seer)?` around ${nm(seer)}`:''} to wait for more wonders.`,{w:1,k:'magic',cast:seer?[seer.id]:[]});return true}
+    if(t.stage===1){t.stage=2;const v=(n.estab||[]).filter(x=>!x.shut)[0];if(v)vrec(v,`The circle of believers took to meeting here after dark.`);for(const q of here())if(chance(.2))q.mood+=4;
+      log(`The circle in ${nn(n)} grew into something with candles and a name. ${seer&&isLive(seer)?`${nm(seer)} pretends not to be its center.`:''}`,{w:1,k:'magic',cast:seer&&isLive(seer)?[seer.id]:[]});return true}
+    if(rnd()+cityStance(n)*.12>.45){nudgeStance(n,1);n.prestige+=2;log(`${nn(n)}'s believers built something lasting — a shrine, of sorts. Pilgrims started arriving.`,{w:1,k:'magic'});}
+    else {log(`${nn(n)}'s wonder-circle drifted apart once the miracles stopped. People felt a little foolish, then forgot.`,{w:1,k:'magic'});}
+    return false;
+  }
+};
+function advanceThreads(){
+  if(!G.threads||!G.threads.length)return;const keep=[];
+  for(const t of G.threads){const n=NA(t.nid);if(!n||n.empty)continue;const prev=N;N=n;let alive=true;
+    try{alive=THREADS_ADV[t.kind]?THREADS_ADV[t.kind](t,n):false}catch(e){alive=false}
+    N=prev;if(alive)keep.push(t)}
+  G.threads=keep;
 }
 /* ---------- refugees & immigration ---------- */
 function rmRefugee(id){if(G.refugees){const i=G.refugees.indexOf(id);if(i>=0)G.refugees.splice(i,1)}}
@@ -1434,6 +1525,7 @@ function champs(n,k=5){N=n;const w=role('warden');const f=adults().filter(p=>age
 function worldSeason(){
   const live=nations().filter(alive),s=Math.floor((day()%YD)/SD);
   processRefugees();
+  advanceThreads();
   if(!G.world.magicOn&&chance(.0025)){G.world.magicOn=true;G.world.disciplines=Object.keys(DISC).slice().sort(()=>rnd()-.5).slice(0,2+Math.floor(rnd()*4));if(!G.world.forces.includes('ascendant'))G.world.forces.push('ascendant');G.world.premise=worldPremise(G.world);G.era.arcana=.4;log('Somewhere a child was born with impossible gifts. After generations of silence, magic had returned to the world.',{w:1})}
   for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
     const a=live[i],b=live[j],dist=ndist(a,b),near=dist<15,r=nrel(a,b);
@@ -1542,7 +1634,7 @@ function newWorld(seed){
   log('The world turned on its lights.',{w:1});
   foundCity(null,'Old Harbor');
 }
-function migrate(){if(!G.world){G.world=genWorld2(G.seed)}if(G.world.magicOn===undefined)G.world.magicOn=true;if(!G.world.tracks)G.world.tracks=TKEYS.slice();if(!G.world.disciplines)G.world.disciplines=Object.keys(DISC);if(!G.world.forces)G.world.forces=[];if(!G.world.premise)G.world.premise=worldPremise(G.world);G.recent=G.recent||[];G.packs=G.packs||[];for(const pk of G.packs)applyPackPools(pk);G._packEv=null;for(const n of Object.values(G.nations)){if(n.materials==null)n.materials=12;if(n.research==null)n.research=0;if(n.tech==null)n.tech=0;if(!n.cases)n.cases=[];if(!n.rubble)n.rubble=[];n.stats=n.stats||{threats:0,hurts:0,crimes:0,solved:0};if(n.stats.crimes==null)n.stats.crimes=0;if(n.stats.solved==null)n.stats.solved=0}for(const p of Object.values(G.people)){if(p.career===undefined)p.career=null;if(p.money==null)p.money=0;if(!p.owns)p.owns=[];if(p.housing==null)p.housing=0;if(p.psycho===undefined)p.psycho=false;if(p.fame==null)p.fame=0;if(!p.sex||p.sex==='U')p.sex=mb(xmur3('sex:'+(p.key||p.id))())()<.5?'M':'F';if(!p.orient){const q=mb(xmur3('or:'+(p.key||p.id))())();p.orient=q<.84?'het':q<.94?'homo':'bi'}}if(!G.era){G.era={arcana:.5,econ:.5,veil:.5,va:0,ve:0,vv:0,name:'ordinary times',since:0};G.era.name=eraName()}for(const n of Object.values(G.nations))if(!n.P)derive(n);else if(!n.lights)deriveLights(n);for(const n of Object.values(G.nations))ensureEstab(n);G.waves=G.waves||[];G.waveSeq=G.waveSeq||{};G.keyIdx=G.keyIdx||{};G.secrets=G.secrets||[];G.outposts=G.outposts||[];if(G.cap==null)G.cap=12000;if(G.protectKey==null)G.protectKey=true;if(!G.triggers)G.triggers=[{kw:'ISSUE:',effect:'disaster'}];G.aftermath=G.aftermath||{};G.aftIds=G.aftIds||[];G.refugees=G.refugees||[];G.inputLog=G.inputLog||[];G.dailyState=G.dailyState||{};if(G.inSeq==null)G.inSeq=G.inputLog.reduce((m,e)=>Math.max(m,e.id||0),0);markInputsApplied();for(const n of nations()){n.mapDirty=true;n._v=(n._v||0)+1}}
+function migrate(){if(!G.world){G.world=genWorld2(G.seed)}if(G.world.magicOn===undefined)G.world.magicOn=true;if(!G.world.tracks)G.world.tracks=TKEYS.slice();if(!G.world.disciplines)G.world.disciplines=Object.keys(DISC);if(!G.world.forces)G.world.forces=[];if(!G.world.premise)G.world.premise=worldPremise(G.world);G.recent=G.recent||[];G.packs=G.packs||[];for(const pk of G.packs)applyPackPools(pk);G._packEv=null;for(const n of Object.values(G.nations)){if(n.materials==null)n.materials=12;if(n.research==null)n.research=0;if(n.tech==null)n.tech=0;if(n.mstance==null)n.mstance=0;if(!n.cases)n.cases=[];if(!n.rubble)n.rubble=[];n.stats=n.stats||{threats:0,hurts:0,crimes:0,solved:0};if(n.stats.crimes==null)n.stats.crimes=0;if(n.stats.solved==null)n.stats.solved=0}for(const p of Object.values(G.people)){if(p.career===undefined)p.career=null;if(p.money==null)p.money=0;if(!p.owns)p.owns=[];if(p.housing==null)p.housing=0;if(p.psycho===undefined)p.psycho=false;if(p.fame==null)p.fame=0;if(!p.sex||p.sex==='U')p.sex=mb(xmur3('sex:'+(p.key||p.id))())()<.5?'M':'F';if(!p.orient){const q=mb(xmur3('or:'+(p.key||p.id))())();p.orient=q<.84?'het':q<.94?'homo':'bi'}}if(!G.era){G.era={arcana:.5,econ:.5,veil:.5,va:0,ve:0,vv:0,name:'ordinary times',since:0};G.era.name=eraName()}for(const n of Object.values(G.nations))if(!n.P)derive(n);else if(!n.lights)deriveLights(n);for(const n of Object.values(G.nations))ensureEstab(n);G.waves=G.waves||[];G.waveSeq=G.waveSeq||{};G.keyIdx=G.keyIdx||{};G.secrets=G.secrets||[];G.outposts=G.outposts||[];if(G.cap==null)G.cap=12000;if(G.protectKey==null)G.protectKey=true;if(!G.triggers)G.triggers=[{kw:'ISSUE:',effect:'disaster'}];G.aftermath=G.aftermath||{};G.aftIds=G.aftIds||[];G.refugees=G.refugees||[];G.threads=G.threads||[];G.threadSeq=G.threadSeq||0;G.inputLog=G.inputLog||[];G.dailyState=G.dailyState||{};if(G.inSeq==null)G.inSeq=G.inputLog.reduce((m,e)=>Math.max(m,e.id||0),0);markInputsApplied();for(const n of nations()){n.mapDirty=true;n._v=(n._v||0)+1}}
 
 /* ---------- storage ---------- */
 function emigrate(p){const n=NA(p.n);
@@ -1580,8 +1672,9 @@ function worldHash(){           // deterministic checksum of canonical sim state
   let h=2166136261>>>0;const mix=x=>{h=Math.imul(h^(x>>>0),16777619)>>>0};
   const mf=f=>mix(Math.round((f||0)*100)|0),ms=s=>{s=''+s;for(let i=0;i<s.length;i++)mix(s.charCodeAt(i))};
   mix(G.rs);mix(G.tick);mix(G.nextId);mix(G.nextN);mix((G.refugees||[]).length);
+  for(const t of (G.threads||[])){mix(t.nid);mix(t.stage);ms(t.kind)}
   for(const id of G.ids){const p=G.people[id];if(!p)continue;mix(id);mix(p.n);ms(p.status);mix(p.born);mix(p.endDay||0);mf(p.mood);mix(p.spouse||0);ms(p.clan||'');ms(p.sex||'');mix(p.gift?p.gift.pow:0);mix(p.career?p.career.rk:63);mix((p.money||0)|0);mix(p.home||0);mix(p.hurt|0);mix(p.beast?1:0);mix((p.children||[]).length);mix(p.fame|0)}
-  for(const nid of G.nids){const n=G.nations[nid];if(!n)continue;mix(nid);mix(n.mem.length);mix((n.wealth||0)|0);mf(n.prestige);mix(n.tech|0);mix(n.ruler||0);mix(n.empty?1:0);mix((n.estab||[]).length)}
+  for(const nid of G.nids){const n=G.nations[nid];if(!n)continue;mix(nid);mix(n.mem.length);mix((n.wealth||0)|0);mf(n.prestige);mix(n.tech|0);mix(n.ruler||0);mix(n.empty?1:0);mix((n.estab||[]).length);mf(n.mstance)}
   const rk=Object.keys(G.nrel).sort();for(const k of rk){const r=G.nrel[k];ms(k);mf(r.v);mix(r.war?1:0)}
   return h>>>0;
 }
