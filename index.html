@@ -62,13 +62,15 @@ textarea{min-height:96px;font-size:14px}
 .box{border:1px solid var(--line);border-radius:6px;padding:9px 10px;margin:8px 0;font-size:14px}
 .filter{display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:13px;color:var(--dim);flex-wrap:wrap}
 #sheet{position:fixed;inset:0;background:#000b;display:none;align-items:flex-end;justify-content:center;z-index:9}
-#sheet .card{background:var(--panel);border:1px solid var(--line);border-radius:12px 12px 0 0;width:min(720px,100%);max-height:86vh;overflow:auto;padding:16px}
+#sheet .card{background:var(--panel);border:1px solid var(--line);border-radius:14px 14px 0 0;width:min(720px,100%);max-height:92vh;min-height:40vh;overflow:auto;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px #000a}
+#sheet .card::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 12px;flex:none}
 .card h2{margin:0;font-size:18px;color:var(--acc)}
 #sheet .card{font-size:13.5px}
 @media (min-width:900px){
   :root{--pw:clamp(340px,30vw,480px)}
   #sheet{align-items:stretch;justify-content:flex-start;background:transparent;pointer-events:none;width:var(--pw);right:auto}
-  #sheet .card{pointer-events:auto;width:var(--pw);max-height:none;height:100dvh;border-radius:0;border:none;border-right:1px solid var(--line);box-shadow:2px 0 24px #0007;padding:18px 20px;font-size:14.5px}
+  #sheet .card{pointer-events:auto;width:var(--pw);max-height:none;min-height:0;height:100dvh;border-radius:0;border:none;border-right:1px solid var(--line);box-shadow:2px 0 24px #0007;padding:18px 20px;font-size:14.5px}
+  #sheet .card::before{display:none}
   #sheet .card h2{font-size:21px}
   #sheet .card .secb{font-size:13.5px}
   #sheet .card .ent{font-size:13px}
