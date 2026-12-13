@@ -980,8 +980,10 @@ function work(){
 function masterwork(p,s){
   const name=pick(SYL1)+pick(SYL2).toLowerCase();prestige(p.clan,2);
   if(s==='arcana'){const k=pick(ENCH[p.gift.d]);G.items.push({name,kind:k,maker:p.id,owner:p.id,made:day(),magic:1});log(`${nm(p)} enchanted a ${k} and named it '${name}'.`);p.mood+=25;return}
-  log(`${nm(p)} ${FEAT[s]}.`);p.mood+=20;if(s==='arts'||s==='tech')for(const q of here().slice(0,40))q.mood+=2;
-  if(chance(.25))setTitle(p,{tech:'the Builder',care:'the Steady Hand',craft:'the Maestro',commerce:'the Dealmaker',arts:'the Voice'}[s]);
+  const feat=FEAT[s]||{police:'cracked a case that had stumped the whole precinct',academia:'published work that reshaped how the city thinks',school:'shaped a generation of students who never forgot them',park:'turned a tired corner of the city green and alive',home:'kept a home that everyone who entered remembered',arcane:'worked a feat of craft the city still talks about'}[s]||'reached a mastery of their work that few in the city will ever match';
+  log(`${nm(p)} ${feat}.`);p.mood+=20;if(s==='arts'||s==='tech')for(const q of here().slice(0,40))q.mood+=2;
+  const tt={tech:'the Builder',care:'the Steady Hand',craft:'the Maestro',commerce:'the Dealmaker',arts:'the Voice',police:'the Incorruptible',academia:'the Scholar',school:'the Teacher',park:'the Green Thumb',home:'the Heart of the Home'}[s];
+  if(tt&&chance(.25))setTitle(p,tt);
 }
 function accident(p){
   N.stats.hurts++;const h=role('chief healer');
