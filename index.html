@@ -1176,6 +1176,7 @@ function reincarnate(p){
   if(p.pastLives.length>8)p.pastLives.shift();
   if(G.aftermath&&G.aftermath[p.id]){delete G.aftermath[p.id];if(G.aftIds){const ai=G.aftIds.indexOf(p.id);if(ai>=0)G.aftIds.splice(ai,1)}}
   p.lifeNo=(p.lifeNo||1)+1;p.life=[];p.title=null;p.vow=null;delete p.beast;p.hex=0;p.soulArc={decided:false};   // reborn as an ordinary citizen, a clean slate — with a choice ahead
+  if(p.t){const rr=mb(xmur3(p.key+'|life'+p.lifeNo)());for(const k in p.t)p.t[k]=cl(p.t[k]*0.45+(rr()*2-1)*0.55,-1,1);}  // same soul, a new temperament each life — so some lives chase power, some don't
   p.born=day()-ri(18,24)*YD;                                      // a genuine new lifetime: reborn young, not elderly
   if(p.spouse){const sp0=G.people[p.spouse];if(sp0&&sp0.spouse===p.id)sp0.spouse=null;p.spouse=null}  // the old bond doesn't carry over
   p.status='here';p.endDay=null;p.cause=null;p.hurt=0;if((p.mood||0)<10)p.mood=10;
