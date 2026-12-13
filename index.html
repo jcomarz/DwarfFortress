@@ -1088,27 +1088,48 @@ function die(p,cause){
     const taker=(heir&&heir.status==='here'?heir:null)||reg[0]||null;
     if(taker){v.owner=taker.id;const t=`${nm(taker)} took over ${v.name} after ${nm(p)} died.`;vrec(v,t);log(t,{w:1});}
     else{v.owner=null;const t=`${v.name} lost its owner when ${nm(p)} died.`;vrec(v,t);log(t,{m:1});}}
-  // the town feels a notable death — grief for the beloved, relief when a menace falls — and the ripple is recorded
+  // every death leaves a mark — quiet for most, deep for the notable, deepest for a favourite
   let af=null;
   if(!(p.key&&G.protectKey!==false)){
     const menace=p.psycho||p.hex||(p.t&&p.t.kindness<-.45);
     const standing=(p.career?p.career.rk+1:0)+(p.fame>40?2:0)+(p.gift?1:0)+Math.max(0,(p.t&&p.t.kindness)||0)*2+(ruler?4:0)+(p.title?2:0);
-    if(ruler||p.title||p.key||standing>=3||menace){const liv=here(),p0=Math.round(N.prestige||0),w0=Math.round(N.wealth||0);
-      af={city:N.id,menace:!!menace,ruler:!!ruler,mourners:liv.length,widow:sp&&sp.status==='here'?sp.id:null,orphans:orphans.slice(0,12),heir:heir?heir.id:null,kin:(p.parents||[]).concat(p.children||[]).slice(0,16),close:[],d:day(),cause};
+    const notable=!!(ruler||p.title||standing>=3||menace),liv=here(),p0=Math.round(N.prestige||0),w0=Math.round(N.wealth||0);
+    af={city:N.id,notable,fav:!!p.fav,menace:!!menace,ruler:!!ruler,mourners:liv.length,widow:sp&&sp.status==='here'?sp.id:null,orphans:orphans.slice(0,12),heir:heir?heir.id:null,kin:(p.parents||[]).concat(p.children||[]).slice(0,16),close:[],d:day(),cause};
+    // who actually knew them, and how hard it lands on each
+    const cap=p.fav?24:notable?12:8;
+    for(const q of liv){const key=p.id<q.id?p.id+'-'+q.id:q.id+'-'+p.id;const r=G.rels[key];if(!r)continue;let dl=0,lbl='';
+      if(r.bf){dl=-15;lbl='best friend'}else if(r.f||r.a>=40){dl=-10;lbl='friend'}else if(r.a>=25){dl=-5;lbl='fond of them'}
+      else if(r.en){dl=10;lbl='sworn enemy'}else if(r.riv||r.a<=-40){dl=6;lbl='rival'}else if(r.a<=-25){dl=3;lbl='at odds'}
+      if(dl)af.close.push({id:q.id,label:lbl,delta:dl})}
+    af.close.sort((x,y)=>Math.abs(y.delta)-Math.abs(x.delta));af.close=af.close.slice(0,cap);
+    if(notable){
       if(menace){const relief=Math.min(8,3+(p.psycho?3:0));for(const q of liv)q.mood=Math.min(100,q.mood+relief);N.prestige=(N.prestige||0)+(p.psycho?1:0);if(N.flags&&N.flags.manhunt===p.id)N.flags.manhunt=0;if(N.cases)N.cases=N.cases.filter(c=>c.p!==p.id);log(`${nn(N)} breathes easier now that ${nm(p)} is gone.`,{w:1});
         if(chance(.3+(force('lawless')?.15:0))){const pool=liv.filter(q=>ageOf(q)>=16&&!q.psycho&&!(q.key&&G.protectKey!==false)&&N.ruler!==q.id);let best=null,bs=-1e9;for(const q of pool){const kk=p.id<q.id?p.id+'-'+q.id:q.id+'-'+p.id;const r=G.rels[kk];const dark=(-((q.t&&q.t.kindness)||0))*2+(((q.t&&q.t.temper)||0))+(r&&r.a<0?1.5:0)+rnd()*1.6;if(dark>bs){bs=dark;best=q}}
           if(best){best.psycho=true;best.mood=Math.min(100,(best.mood||0)+8);af.awoke=best.id;log(`With ${nm(p)} gone, something cold woke in ${nm(best)}. ${nn(N)}'s relief came too soon.`,{w:1});}}}
       else{const grief=cl(2+standing,2,9);for(const q of liv)q.mood=Math.max(-100,q.mood-grief);N.prestige=Math.max(0,(N.prestige||0)-(standing>=5?2:1));if(standing>=5)N.wealth=Math.max(0,(N.wealth||0)-1);log(`${nn(N)} mourns ${nm(p)}.`,{w:1});}
-      for(const q of liv){const key=p.id<q.id?p.id+'-'+q.id:q.id+'-'+p.id;const r=G.rels[key];if(!r)continue;let dl=0,lbl='';
-        if(r.bf){dl=-15;lbl='best friend'}else if(r.f||r.a>=40){dl=-10;lbl='friend'}else if(r.a>=25){dl=-5;lbl='fond of them'}
-        else if(r.en){dl=10;lbl='sworn enemy'}else if(r.riv||r.a<=-40){dl=6;lbl='rival'}else if(r.a<=-25){dl=3;lbl='at odds'}
-        if(dl){q.mood=cl(q.mood+dl,-100,100);af.close.push({id:q.id,label:lbl,delta:dl})}}
-      af.dP=Math.round(N.prestige||0)-p0;af.dW=Math.round(N.wealth||0)-w0;af.close.sort((x,y)=>Math.abs(y.delta)-Math.abs(x.delta));af.close=af.close.slice(0,12);
+      for(const c of af.close){const q=G.people[c.id];if(q)q.mood=cl(q.mood+c.delta,-100,100)}
+      af.dP=Math.round(N.prestige||0)-p0;af.dW=Math.round(N.wealth||0)-w0;
+    } else {
+      // an ordinary passing — only those who truly knew them feel it, and gently
+      for(const c of af.close.slice(0,8)){const q=G.people[c.id];if(q)q.mood=cl(q.mood+(c.delta<0?Math.max(c.delta,-6):Math.min(c.delta,3)),-100,100)}
     }
+    if(p.fav)favDeathThreads(p,af);
   }
   detach(p);
-  if(af){af.successor=(ruler&&N.ruler&&N.ruler!==p.id)?N.ruler:null;G.aftermath=G.aftermath||{};G.aftIds=G.aftIds||[];if(!G.aftermath[p.id]){G.aftIds.push(p.id);if(G.aftIds.length>200){const old=G.aftIds.shift();delete G.aftermath[old]}}G.aftermath[p.id]=af}
+  if(af){af.successor=(ruler&&N.ruler&&N.ruler!==p.id)?N.ruler:null;G.aftermath=G.aftermath||{};G.aftIds=G.aftIds||[];
+    if(!G.aftermath[p.id]){G.aftIds.push(p.id);
+      while(G.aftIds.length>300){let i=G.aftIds.findIndex(id=>!(G.aftermath[id]&&G.aftermath[id].fav));if(i<0)i=0;const old=G.aftIds.splice(i,1)[0];delete G.aftermath[old]}}
+    G.aftermath[p.id]=af}
   if(p.key&&G.protectKey!==false)reincarnate(p);
+}
+function favDeathThreads(p,af){
+  // a followed life's passing sends out real, named ripples — grief, a rival's reaction, an heir carrying on
+  const friend=af.close.find(c=>c.delta<=-10),fr=friend&&G.people[friend.id];
+  if(fr&&isLive(fr)){fr.mood-=8;log(pick([`${nm(fr)} took ${nm(p)}'s death hard, and wasn't the same for a long while.`,`${nm(fr)} kept ${nm(p)}'s seat empty at the bar for months.`,`${nm(fr)} spoke at ${nm(p)}'s wake and couldn't get through it.`]),{m:1,cast:[fr.id,p.id]})}
+  const foe=af.close.find(c=>c.delta>0),fo=foe&&G.people[foe.id];
+  if(fo&&isLive(fo)){log(pick([`${nm(fo)}, who had no love for ${nm(p)}, said nothing at the news and drank alone that night.`,`Some said ${nm(fo)} looked almost sorry to hear ${nm(p)} was gone.`,`With ${nm(p)} gone, ${nm(fo)} had no one left to measure ${pron(fo).self} against.`]),{m:1,cast:[fo.id,p.id]})}
+  const h=af.heir&&G.people[af.heir];
+  if(h&&isLive(h)&&h.id!==p.spouse&&!(fr&&h.id===fr.id)){log(pick([`${nm(h)} quietly took up what ${nm(p)} had left unfinished.`,`People began to see ${nm(p)} again in the way ${nm(h)} carried ${pron(h).self}.`]),{m:1,cast:[h.id,p.id]})}
 }
 function reincarnate(p){
   if(!p||!p.key)return null;const n=NA(p.n);if(!n)return null;
@@ -1158,7 +1179,9 @@ const EFLBL={disaster:'Disaster',newcomers:'Newcomers',boom:'Boom',feud:'Feud'};
 function renderTriggers(){const el=$('#trList');if(!el)return;const t=G.triggers||[];
   el.innerHTML=t.length?t.map((x,i)=>`<div class="row"><span><b>${esc(x.kw)}</b> <span class="hint">→ ${EFLBL[x.effect]||x.effect}</span></span><button class="s" data-trdel="${i}">Remove</button></div>`).join(''):'<div class="hint">No triggers. Add one above (e.g. ISSUE: → Disaster).</div>'}
 function aftermathHTML(a){if(!a)return'';const n=NA(a.city);let h='';
-  h+=`<div class="box">${n?fmt(nn(n)):'The city'} ${a.menace?'breathed easier':'mourned'}${(a.dP||a.dW)?` — prestige ${a.dP>0?'+':''}${a.dP||0}${a.dW?`, wealth ${a.dW>0?'+':''}${a.dW}`:''}`:''}.<br><span class="hint">${a.mourners||0} residents ${a.menace?'felt the relief':'grieved'}${a.ruler?' · the city lost its mayor':''}</span></div>`;
+  if(a.notable===false){const kn=(a.close||[]).length;
+    h+=`<div class="box">${n?fmt(nn(n)):'The city'} carried on, but ${kn?`${kn} who knew them felt it`:'few noticed the passing'}${a.widow?' — and a home was left half-empty':''}.</div>`;}
+  else h+=`<div class="box">${n?fmt(nn(n)):'The city'} ${a.menace?'breathed easier':'mourned'}${(a.dP||a.dW)?` — prestige ${a.dP>0?'+':''}${a.dP||0}${a.dW?`, wealth ${a.dW>0?'+':''}${a.dW}`:''}`:''}.<br><span class="hint">${a.mourners||0} residents ${a.menace?'felt the relief':'grieved'}${a.ruler?' · the city lost its mayor':''}</span></div>`;
   if(a.widow)h+=`<div>Widowed: ${link(a.widow)}</div>`;
   if(a.orphans&&a.orphans.length)h+=`<div>Left behind: ${a.orphans.map(link).join(', ')}</div>`;
   if(a.heir)h+=`<div>${link(a.heir)} inherited the estate.</div>`;
@@ -2288,7 +2311,7 @@ function legend(id){
   <label for="pnote" style="margin:8px 0 3px">Your note</label><textarea id="pnote" placeholder="A private note about this character…">${esc(p.note||'')}</textarea>
   ${p.status==='here'?`<div class="meter" style="margin-top:8px"><span style="width:44px">Mood</span><i><span style="left:${p.mood<0?50+Math.max(-50,p.mood/2):50}%;width:${Math.min(50,Math.abs(p.mood)/2)}%;background:${p.mood<0?'var(--bad)':'var(--good)'}"></span></i>${p.mood>40?'happy':p.mood>0?'okay':p.mood>-40?'struggling':'miserable'}</div>`:''}
   ${secHTML('temperament','Temperament',`<div class="chips">${p.gift?`<span class="chip arc">gifted · ${esc(p.gift.d)}</span>`:''}${(tw.length?tw:['even-keeled']).map(w=>`<span class="chip">${w}</span>`).join('')}${p.like?`<span class="chip">loves ${esc(p.like)}</span><span class="chip">can't stand ${esc(p.dislike)}</span>`:''}${p.sex&&p.sex!=='U'?`<span class="chip">${p.sex==='F'?'female':'male'}</span>`:''}${p.pet?`<span class="chip${p.pet.fam?' arc':''}">${p.pet.fam?'familiar':'pet'}: ${esc(p.pet.kind)} ${esc(p.pet.name)}</span>`:''}</div>${p.vow?`<div class="box">Has sworn ${vowTxt(p.vow)}.</div>`:''}${p.prophecy?`<div class="box hint">The seer said: ${{title:'they will be famous across the world',lead:'they will be mayor one day',far:'they will die far from home',old:'they will outlive everyone they know'}[p.prophecy.k]}${p.prophecy.done?' — it came true':''}</div>`:''}`)}
-  ${secHTML('career','Career & means',`<div>${p.career?esc(TRACKS[p.career.k].nm)+': '+esc(p.job)+(FAME.has(p.career.k)&&p.fame>40?' · famous':''):'Occupation: '+esc(p.job)}</div><div class="hint">Home: ${esc(HOUSES[p.housing]||HOUSES[0])}${p.owns.length?' · owns '+p.owns.map(o=>esc(o.name.split(':').pop())).join(', '):''}${(()=>{const mv=myVenues(p);return mv.length?' · proprietor of '+mv.map(v=>esc(v.name)).join(', '):''})()}<br>${p.money>120?'Wealthy':p.money>50?'Comfortable':p.money>15?'Getting by':'Scraping by'}</div>`)}
+  ${secHTML('career','Career & means',`<div>${p.career?esc(TRACKS[p.career.k].nm)+': '+esc(p.job)+(FAME.has(p.career.k)&&p.fame>40?' · famous':''):'Occupation: '+esc(p.job)}</div><div class="hint">Home: ${esc(HOUSES[p.housing]||HOUSES[0])}${(p.owns||[]).length?' · owns '+(p.owns||[]).map(o=>esc((o.name||'').split(':').pop())).join(', '):''}${(()=>{const mv=myVenues(p);return mv.length?' · proprietor of '+mv.map(v=>esc(v.name)).join(', '):''})()}<br>${p.money>120?'Wealthy':p.money>50?'Comfortable':p.money>15?'Getting by':'Scraping by'}</div>`)}
   ${secHTML('family','Family tree',treeHTML(p))}
   ${p.sk?secHTML('skills','Skills',SK.concat(p.gift?['arcana']:[]).map(sk2=>`<div class="meter"><span style="width:84px">${sk2}</span><i><span style="left:0;width:${Math.min(100,skill(p,sk2)*6)}%${sk2==='arcana'?';background:var(--arc)':''}"></span></i>${Math.floor(skill(p,sk2))}</div>`).join('')):''}
   ${rels.length?secHTML('bonds','People in their life',rels.slice(0,12).map(([q,r])=>`<div>${link(q.id)} <span class="hint">${lbl(r)}${q.status!=='here'?' (gone)':''}</span></div>`).join('')):''}
