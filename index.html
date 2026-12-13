@@ -187,7 +187,7 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <div class="bar"><button type="submit">Found city</button></div>
 </form>
 <label for="bulk">Or a list of founders, one per line: First Last, birthday, city</label>
-<textarea id="bulk" placeholder="Ana Reyes, 1988-03-14, Port Ember&#10;Sam Okafor, 7/2/1991&#10;Lee Park"></textarea>
+<textarea id="bulk" placeholder="Ana Reyes, Port Ember, F&#10;Sam Okafor, 7/2/1991, Riverton, M&#10;Lee Park, M&#10;(each line: Name, then any of Nation / birthdate / M·F in any order)"></textarea>
 <div class="bar"><button id="bulkGo">Found them all</button></div>
 <div class="hint" id="addmsg"></div></div></details>
 <details class="sec"><summary>Send a wave of citizens</summary><div class="body"><div class="hint">Birth years, optionally with month (1988-03), initials (JM 1988-03), or a full code in JDM1986-03 style (initials + sex M/F/U + year-month). Names and lives are invented to fit; the ID's trailing digits are the game's own, never from any accession. Nothing is stored but what builds the character.</div>
@@ -2325,8 +2325,12 @@ function parseDate(s){s=s.trim();let m;
 $('#bulkGo').onclick=()=>{
   const lines=$('#bulk').value.split('\n').map(l=>l.trim()).filter(Boolean);if(!lines.length)return;const out=[];
   for(const l of lines){const parts=l.split(/[,\t]/).map(s=>s.trim()).filter(Boolean);if(!parts.length)continue;const nmz=parts[0].split(/\s+/);
-    let dob='',city='';for(const x of parts.slice(1)){const d=parseDate(x);if(d&&!dob)dob=d;else if(!city)city=x}
-    out.push(addFounder(nmz[0],nmz.slice(1).join(' '),dob,city))}
+    let dob='',city='',sex='';
+    for(const x of parts.slice(1)){
+      if(!sex&&/^(m|male|man|f|female|woman|w)$/i.test(x)){sex=/^(m|male|man)$/i.test(x)?'M':'F';continue}
+      const d=parseDate(x);if(d&&!dob){dob=d;continue}
+      if(!city)city=x}
+    out.push(addFounder(nmz[0],nmz.slice(1).join(' '),dob,city,sex))}
   $('#addmsg').innerHTML=out.map(esc).join('<br>');$('#bulk').value='';after()};
 $('#waveGo').onclick=()=>{
   const toks=$('#years').value.split(/[\s,;]+/).filter(Boolean),ents=[];let ini='';
