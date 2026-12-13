@@ -51,6 +51,10 @@ h1{font-size:22px;margin:0;color:var(--acc);font-weight:600}
 .tabs button[data-t="set"]{flex:0 0 auto;padding:7px 9px;font-size:14px}
 #speeds{background:#0c0b11;border:1px solid #000;border-radius:7px;padding:5px;gap:4px;box-shadow:inset 0 1px 3px #0009}
 body.viewer-mode [data-t="add"],body.viewer-mode [data-t="set"]{display:none}
+.tabs [data-t="req"]{display:none}
+body.viewer-mode .tabs [data-t="req"]{display:inline-flex}
+.reqItem{border:1px solid #050509;border-radius:6px;padding:7px 9px;margin:6px 0;background:#141019;font-size:12.5px}
+.reqItem .ra{display:flex;gap:6px;margin-top:7px}
 body.viewer-mode #vwBadge{display:block}
 #vwBadge{display:none;position:fixed;top:0;left:0;right:0;z-index:50;background:var(--acc,#b38cff);color:#120e1c;font:600 12px/1.6 "IBM Plex Mono",monospace;text-align:center;padding:3px 8px;letter-spacing:.04em}
 body.viewer-mode{padding-top:26px}
@@ -168,7 +172,7 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <div id="repbar" hidden><div class="hint" id="repcap" style="color:var(--ink)"></div><div class="bar" style="margin-top:4px"><button id="repAgain">↻ Replay</button><button id="repClose">Close</button></div></div>
 </div>
 <div>
-<div class="tabs"><button data-t="log" class="on">Chronicle</button><button data-t="rep">Replays</button><button data-t="nat">Cities</button><button data-t="ppl">People</button><button data-t="add">Add</button><button data-t="set">⚙</button></div>
+<div class="tabs"><button data-t="log" class="on">Chronicle</button><button data-t="rep">Replays</button><button data-t="nat">Cities</button><button data-t="ppl">People</button><button data-t="req">Requests</button><button data-t="add">Add</button><button data-t="set">⚙</button></div>
 <div class="pane" id="p-log"><div class="filter" id="filt"></div><div id="log"></div></div>
 <div class="pane" id="p-rep" hidden><div class="hint" style="margin-bottom:4px">Dramatic moments you can watch unfold — tap any to replay.</div><div class="filter" id="repfilt"></div><div id="replist"></div></div>
 <div class="pane" id="p-nat" hidden><div id="nat"></div></div>
@@ -213,6 +217,19 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <div class="hint" id="apMsg"></div></div></details>
 <details class="sec"><summary>Recent additions</summary><div class="body"><div id="recent"></div></div></details>
 </div>
+<div class="pane" id="p-req" hidden>
+<div class="hint" style="margin-bottom:6px">You're watching live. Suggest changes to the host — nothing enters the world until they approve it.</div>
+<details class="sec" open><summary>Deepen someone's story</summary><div class="body"><div class="hint">Name a person you'd like the world to follow closely. If the host approves, their life gains depth — relationships, inner life, health, daily texture — and more happens to them.</div>
+<input type="text" id="rqFav" placeholder="First Last (as shown in the world)" autocomplete="off">
+<div class="bar"><button id="rqFavGo">Request to follow them</button></div>
+<div class="hint" id="rqFavMsg"></div></div></details>
+<details class="sec" open><summary>Propose a new person</summary><div class="body"><div class="hint">Suggest someone to drop into a city as an ordinary resident. The host decides whether they join the canon.</div>
+<div class="two"><div><label for="rqF">First name</label><input type="text" id="rqF" autocomplete="off"></div><div><label for="rqL">Last name</label><input type="text" id="rqL" autocomplete="off" placeholder="optional"></div></div>
+<div class="two"><div><label for="rqDob">Birthday</label><input type="text" id="rqDob" placeholder="1990-05-12 (optional)" autocomplete="off"></div><div><label for="rqSex">Sex</label><select id="rqSex"><option value="">Random</option><option value="M">Male</option><option value="F">Female</option></select></div></div>
+<label for="rqCity">City</label><input type="text" id="rqCity" list="nlist" autocomplete="off" placeholder="an existing city">
+<div class="bar"><button id="rqGo">Request to add them</button></div>
+<div class="hint" id="rqMsg"></div></div></details>
+</div>
 <div class="pane" id="p-set" hidden>
 <details class="sec"><summary>World rules</summary><div class="body"><div class="hint" id="worldPrem"></div>
 <div class="hint" style="margin-top:6px">Magic</div><div class="bar" id="magToggle"></div>
@@ -224,6 +241,9 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <div class="bar"><button id="fbBroadcast">Broadcast this world</button><button id="fbFollow">Follow room</button></div>
 <div class="hint">Viewer link: <span id="viewerLink" style="color:var(--acc);word-break:break-all"></span></div>
 <div class="bar"><button id="fbPush">Back up once</button><button id="fbPull">Restore once</button></div>
+<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--acc);margin-top:8px"><input type="checkbox" id="reqAuto"> Auto-accept requests from this room (viewers' picks enter the world without asking)</label>
+<div class="hint" id="reqHint" style="margin-top:4px">Viewer requests appear here while you broadcast.</div>
+<div id="reqQueue"></div>
 <div class="hint" id="fbSyncMsg">Not syncing.</div></div></details>
 <details class="sec"><summary>Scratchpad Hub (live)</summary><div class="body"><div class="hint">Watches your Persona City scratchpad feed (Issue / Review / Lab Tools output) — the same feed Diamond reads. Read-only. Keyword triggers below can turn incoming notes into world events. Works in the downloaded file.</div>
 <div class="bar"><input id="spRoom" placeholder="ROOM" autocomplete="off" style="flex:1;min-width:90px;text-transform:uppercase"><input id="spName" placeholder="Player name" autocomplete="off" style="flex:1;min-width:110px"><button id="spWatch">Watch</button><span id="spDot" class="info" title="offline">●</span></div>
@@ -2331,7 +2351,7 @@ function ctrls(){const v=G.view&&NA(G.view);
   $('#yr').onclick=()=>{const n=G.lc||0;G._bulk=true;for(let i=0;i<YD*24;i++)step();G._bulk=false;banner(`A year passed. ${(G.lc||0)-n} new entries in the chronicle.`);save();ctrls()};
   if(v){$('#cb').onclick=()=>{colorBy=colorBy==='mood'?'clan':colorBy==='clan'?'magic':'mood';$('#cb').textContent='Color: '+(colorBy==='clan'?'house':colorBy)};$('#wm').onclick=toWorld;const kb=$('#keyBtn');if(kb)kb.onclick=openKey}}
 $('#speeds').onclick=e=>{const b=e.target.closest('[data-s]');if(b){speed=+b.dataset.s;document.querySelectorAll('#speeds [data-s]').forEach(x=>x.classList.toggle('on',x===b))}};
-function tab(t){document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));for(const k of ['log','rep','nat','ppl','add','set'])$('#p-'+k).hidden=k!==t;if(t==='add'||t==='set')renderAdd();else if(t==='ppl')renderPeople();else if(t==='nat')renderNations();else if(t==='log')renderLog();else if(t==='rep')renderReplays();G.dirty=true}
+function tab(t){document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));for(const k of ['log','rep','nat','ppl','req','add','set'])$('#p-'+k).hidden=k!==t;if(t==='add'||t==='set')renderAdd();else if(t==='ppl')renderPeople();else if(t==='nat')renderNations();else if(t==='log')renderLog();else if(t==='rep')renderReplays();G.dirty=true}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 document.addEventListener('click',e=>{
   const gc=e.target.closest('[data-gocity]');if(gc){enter(+gc.dataset.gocity);$('#gq').value='';$('#gqr').style.display='none';return}
@@ -2505,6 +2525,22 @@ $('#apGo').onclick=()=>{
   queueInput('person',{nid:n.id,first:f,last:l,sex:sex||undefined,dob:dob||undefined,born,ds:localDate()});save();
   msg.textContent=`${(f+' '+l).trim()} will arrive in ${n.name} shortly.`;$('#apF').value='';$('#apL').value='';$('#apDob').value='';
 };
+// viewer request-line submit
+if($('#rqFavGo'))$('#rqFavGo').onclick=async()=>{const q=($('#rqFav').value||'').trim(),m=$('#rqFavMsg');if(!q){m.textContent='Type a name first.';return}
+  const p=findPersonByName(q);m.textContent='Sending to the host…';
+  const ok=await reqSend({kind:'fav',pid:p?p.id:null,name:p?`${p.first} ${p.last||''}`.trim():q});
+  m.textContent=ok?(p?`Asked the host to follow ${p.first} ${p.last||''}.`.trim():`Sent "${q}" — the host will match the name.`):'Could not reach the host room (are you in a live view?).';if(ok)$('#rqFav').value=''};
+if($('#rqGo'))$('#rqGo').onclick=async()=>{const f=($('#rqF').value||'').trim(),l=($('#rqL').value||'').trim(),dob=($('#rqDob').value||'').trim(),sex=$('#rqSex').value,city=($('#rqCity').value||'').trim(),m=$('#rqMsg');
+  if(!f){m.textContent='Give at least a first name.';return}
+  const n=cityByName(city);if(!n||n.empty){m.textContent='Enter an existing city (see the Cities tab).';return}
+  m.textContent='Sending to the host…';
+  const ok=await reqSend({kind:'person',first:f,last:l,dob:dob||undefined,sex:sex||undefined,nid:n.id,cityName:n.name});
+  m.textContent=ok?`Asked the host to add ${(f+' '+l).trim()} to ${n.name}.`:'Could not reach the host room (are you in a live view?).';
+  if(ok){$('#rqF').value='';$('#rqL').value='';$('#rqDob').value=''}};
+// host approval controls
+if($('#reqAuto')){$('#reqAuto').checked=!!(G&&G.reqAuto);$('#reqAuto').onchange=()=>{G.reqAuto=$('#reqAuto').checked;save();if(G.reqAuto)reqPoll(true)}}
+if($('#reqQueue'))$('#reqQueue').onclick=e=>{const ok=e.target.closest('[data-reqok]');if(ok){if(_reqCache)reqApprove(ok.dataset.reqok,_reqCache[ok.dataset.reqok]);return}
+  const no=e.target.closest('[data-reqno]');if(no){reqDismiss(no.dataset.reqno)}};
 function loadSave(txt,el,label){try{let o=JSON.parse(txt);if(o.w){ARCH=o.a||{};o=o.w}else ARCH={};const g=unpack(o);if(!g.people||!g.nations)throw 0;G=g;migrate();HC.clear();G.lastReal=Date.now();sel=null;archDirty=true;save();G.dirty=true;size();ctrls();el.textContent='Loaded the world'}catch(e){el.textContent='Not a valid Zebranada save'}setTimeout(()=>el.textContent=label,2500)}
 $('#dl').onclick=()=>{G.lastReal=Date.now();const s=fullSave(),name=`leyline-${localDate()}.json`;
   try{const u=URL.createObjectURL(new Blob([s],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
@@ -2922,6 +2958,7 @@ async function bcTick(){
   bcCheckN++;
   if(bcIdle&&(bcCheckN%5)!==0)return;                 // when nobody's watching, only poll for viewers every ~15s
   const present=await bcViewersPresent();
+  if(present)reqPoll();
   if(!present){if(!bcIdle){bcIdle=true;bcMsg('No viewers watching — broadcast paused (resumes the moment someone opens the link).');}return;}
   if(bcIdle){bcIdle=false;bcMetaN=0;bcMsg(`Broadcasting live · ${present} watching.`);await bcKeyframe();return;} // a viewer just arrived → fresh keyframe
   bcMetaN++;
@@ -2932,9 +2969,10 @@ async function bcTick(){
 function bcStart(){if(!fbCfg())return;bcStop();bcOn=true;bcMetaN=0;bcLastInp=-1;bcIdle=true;bcCheckN=0;try{localStorage.setItem('leyline.sync','push')}catch(e){}
   bcMsg('Broadcast armed — a snapshot is sent only when someone opens the viewer link. Share it below.');
   bcTimer=setInterval(bcTick,3000);
+  reqCheckN=0;renderReqQueue(null);
   updateBcUI();
 }
-function bcStop(){bcOn=false;if(bcTimer){clearInterval(bcTimer);bcTimer=null}try{if(localStorage.getItem('leyline.sync')==='push')localStorage.setItem('leyline.sync','')}catch(e){}updateBcUI();}
+function bcStop(){bcOn=false;if(bcTimer){clearInterval(bcTimer);bcTimer=null}try{if(localStorage.getItem('leyline.sync')==='push')localStorage.setItem('leyline.sync','')}catch(e){}_reqCache=null;renderReqQueue(null);updateBcUI();}
 function viewerLink(){const u=location.origin+location.pathname,room=(($('#fbRoom')&&$('#fbRoom').value)||'').trim(),url=(($('#fbUrl')&&$('#fbUrl').value)||'').trim();return room&&url?`${u}?view=${encodeURIComponent(room)}&fb=${encodeURIComponent(url)}`:'(set the Firebase URL and room first)'}
 function updateBcUI(){const b=$('#fbBroadcast');if(b)b.classList.toggle('on',bcOn);const l=$('#viewerLink');if(l)l.textContent=bcOn?viewerLink():'';}
 
@@ -2974,6 +3012,41 @@ function vwStart(room){vwOn=true;vwRoom=room;vwId=vwId||('v'+Math.random().toStr
     await vwPoll();vwTimer=setInterval(async()=>{vwBeat();if(!vwKfId){await vwLoadKeyframe();}await vwPoll();},3000);}catch(e){$('#fbSyncMsg')&&($('#fbSyncMsg').textContent='Could not join: '+((e&&e.message||e)+'').slice(0,60));}})();
 }
 function vwStop(){vwOn=false;if(vwTimer){clearInterval(vwTimer);vwTimer=null}if(vwId&&fbCfg())fbPut('live/watch/'+vwId,null);document.body.classList.remove('viewer-mode');try{if(localStorage.getItem('leyline.sync')==='follow')localStorage.setItem('leyline.sync','')}catch(e){}ctrls();}
+/* ---------- viewer request line (viewer suggests → host approves → canon) ---------- */
+function findPersonByName(s){s=(s||'').trim().toLowerCase();if(!s)return null;let hit=null;
+  for(const id of G.ids){const p=G.people[id];if(!p)continue;const full=((p.first||'')+' '+(p.last||'')).trim().toLowerCase();
+    if(full===s||(p.first||'').toLowerCase()===s){if(isLive(p))return p;if(!hit)hit=p}}return hit}
+function reqSend(obj){const id='rq'+((vwId||'v')+Math.random().toString(36).slice(2,8)).replace(/[^a-z0-9]/gi,'');obj.id=id;obj.vw=vwId||'';obj.at=Date.now();return fbPut('live/req/'+id,obj)}
+// host side ---------------------------------------------------------------
+let _reqCache=null,reqCheckN=0;
+async function reqPoll(force){
+  if(!bcOn||!fbCfg())return;
+  if(!force&&(reqCheckN++%4)!==0)return;              // ~every 12s, keep host bandwidth low
+  const all=await fbGet('live/req');
+  if(!all||typeof all!=='object'){_reqCache=null;renderReqQueue(null);return}
+  if(G.reqAuto){for(const id of Object.keys(all))await reqApprove(id,all[id],true);return}
+  _reqCache=all;renderReqQueue(all);
+}
+function reqApprove(id,r,quiet){
+  let done=false,who='';
+  if(r&&r.kind==='fav'){let p=(r.pid&&P(r.pid))||findPersonByName(r.name);
+    if(p){queueInput('fav',{pid:p.id,on:true,d:day()});p.fav=true;p.favSince=day();done=true;who=`${p.first} ${p.last||''}`.trim()}}
+  else if(r&&r.kind==='person'){const n=NA(r.nid)||cityByName(r.cityName||'');
+    if(n&&!n.empty){const sd='add|'+n.id+'|'+(r.first||'')+'|'+(r.last||''),ao=ageFromDob(r.dob,sd),d=day(),doy=((d%YD)+YD)%YD,born=d-ao[0]*YD-((doy-ao[1]+YD)%YD);
+      queueInput('person',{nid:n.id,first:r.first,last:r.last,sex:r.sex||undefined,dob:r.dob||undefined,born,ds:localDate()});done=true;who=`${((r.first||'')+' '+(r.last||'')).trim()} → ${n.name}`}}
+  save();if(done&&!quiet)banner(`Approved a viewer's request: ${who}.`);
+  return fbPut('live/req/'+id,null).then(()=>{if(!quiet)reqPoll(true);return done})
+}
+function reqDismiss(id){return fbPut('live/req/'+id,null).then(()=>reqPoll(true))}
+function renderReqQueue(all){const el=$('#reqQueue');if(!el)return;const h=$('#reqHint');
+  if(!bcOn){el.innerHTML='';if(h)h.textContent='Start broadcasting to receive viewer requests.';return}
+  const ids=all?Object.keys(all):[];
+  if(h)h.textContent=ids.length?`${ids.length} pending request${ids.length>1?'s':''}:`:'No pending requests — viewer suggestions will appear here.';
+  el.innerHTML=ids.map(id=>{const r=all[id]||{};let desc='Unknown request';
+    if(r.kind==='fav')desc=`⭐ Follow <b>${esc(r.name||('person #'+r.pid))}</b> more closely`;
+    else if(r.kind==='person')desc=`➕ Add <b>${esc(((r.first||'')+' '+(r.last||'')).trim()||'(no name)')}</b>${r.sex?' ('+esc(r.sex)+')':''}${r.dob?' · b.'+esc(r.dob):''} to <b>${esc(r.cityName||'')}</b>`;
+    return `<div class="reqItem">${desc}<div class="ra"><button class="s" data-reqok="${esc(id)}">Approve</button><button class="s" data-reqno="${esc(id)}">Dismiss</button></div></div>`}).join('');
+}
 let takeArm=0;
 function takeHost(){
   if(!vwOn)return;const btn=$('#takeHost');
@@ -3040,6 +3113,7 @@ document.addEventListener('visibilitychange',()=>{if(!G)return;if(document.hidde
   if(viewRoom){if($('#fbRoom'))$('#fbRoom').value=viewRoom;if(viewFb&&$('#fbUrl'))$('#fbUrl').value=viewFb;size();ctrls();G.dirty=true;renderLog();requestAnimationFrame(frame);vwStart(viewRoom);return;}
   try{const sm=localStorage.getItem('leyline.sync');if(sm==='push'){localStorage.setItem('leyline.sync','')} /* never silently resume broadcasting — it must be tapped on */ else if(sm==='follow'&&fbCfg()){const r=(($('#fbRoom')&&$('#fbRoom').value)||'').trim();if(r)vwStart(r)}}catch(e){}
   try{if($('#popCap'))$('#popCap').value=(G.cap==null?12000:G.cap)}catch(e){}
+  try{if($('#reqAuto'))$('#reqAuto').checked=!!G.reqAuto}catch(e){}
   try{renderFallen()}catch(e){}
   try{renderTriggers()}catch(e){}
   G.dirty=true;renderLog();save();requestAnimationFrame(frame);
