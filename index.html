@@ -37,7 +37,11 @@ h1{font-size:22px;margin:0;color:var(--acc);font-weight:600}
 .rule{color:var(--dim);font-size:13px;margin-top:2px;min-height:1em}
 .grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-top:10px}
 @media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
-#cv{width:100%;display:block;border:1px solid var(--line);border-radius:6px;background:#000;touch-action:manipulation;cursor:pointer}
+#mapwrap{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:#000;touch-action:pan-y}
+#mapwrap.zoomed{touch-action:none}
+#cv{width:100%;display:block;background:#000;cursor:pointer;transform-origin:0 0;will-change:transform}
+#mapzoomhint{position:absolute;top:6px;right:8px;z-index:3;font:600 11px/1.3 "IBM Plex Mono",monospace;color:var(--acc);background:#000a;border-radius:4px;padding:2px 7px;pointer-events:none;opacity:0;transition:opacity .25s}
+#mapwrap.zoomed #mapzoomhint{opacity:1}
 .bar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .banner{background:#1f1830;border:1px solid #3d2f5c;border-radius:6px;padding:8px 10px;margin-top:8px;font-size:14px;display:none}
 .tabs{display:flex;gap:4px;background:#0c0b11;border:1px solid #000;border-radius:7px;padding:4px;box-shadow:inset 0 1px 3px #0009;margin-top:8px}
@@ -155,7 +159,7 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <div id="search"><input id="gq" type="search" placeholder="Search people or cities — name, city, year…" autocomplete="off"><div id="gqr"></div></div>
 <div class="grid">
 <div>
-<canvas id="cv"></canvas>
+<div id="mapwrap"><canvas id="cv"></canvas><div id="mapzoomhint"></div></div>
 <div class="bar" id="speeds"></div>
 <div class="bar" id="timebar" hidden></div>
 <div class="hint" id="maphint">Tap a city to open it.</div>
@@ -2225,8 +2229,8 @@ function nationSheet(id){
 function openSheet(){const was=$('#sheet').style.display==='flex';$('#sheet').style.display='flex';$('#x').onclick=closeSheet;document.body.classList.add('sheet-open');if(!was)requestAnimationFrame(()=>{size();G.dirty=true})}
 function closeSheet(){$('#sheet').style.display='none';sheetKind=null;delArm=null;document.body.classList.remove('sheet-open');requestAnimationFrame(()=>{size();G.dirty=true})}
 function enter(id){const n=NA(id);if(!n||n.empty)return;G.view=id;N=n;const h=G.tick%24,phase=h<7||h>=23?'home':h<17?'work':'eve';const _rsE=G.rs;for(const p of here()){p.phase=phase;[p.gx,p.gy]=goal(p,phase);p.x=p.px=p.gx;p.y=p.py=p.gy}G.rs=_rsE;N=null;
-  closeSheet();size();chron='auto';G.dirty=true;$('#maphint').textContent='Tap a person, building, or any lot to identify it. Tap Key for the legend.';ctrls()}
-function toWorld(){G.view=null;size();chron='auto';G.dirty=true;$('#maphint').textContent='Tap a city to open it.';ctrls()}
+  closeSheet();mapReset();size();chron='auto';G.dirty=true;$('#maphint').textContent='Tap a person, building, or any lot to identify it. Pinch to zoom, drag to pan.';ctrls()}
+function toWorld(){G.view=null;mapReset();size();chron='auto';G.dirty=true;$('#maphint').textContent='Tap a city to open it. Pinch to zoom, drag to pan.';ctrls()}
 function pinPerson(id){const p=P(id);if(!p)return;const n=NA(p.n);sel=id;if(n&&!n.empty&&(isLive(p)||p.status==='dead')){enter(n.id);sel=id}else{toWorld();sel=id}closeSheet();window.scrollTo({top:0,behavior:'smooth'})}
 
 /* ---------- controls ---------- */
@@ -2308,6 +2312,7 @@ let redrawArm=0;$('#redrawAll').onclick=()=>{
   HC.clear&&HC.clear();if(G.view)size();save();G.dirty=true;$('#redrawMsg').textContent=`Redrew ${k} cit${k===1?'y':'ies'}.`;
 };
 cv.addEventListener('click',e=>{
+  if(mapMoved){mapMoved=false;return}                 // the gesture was a pan/pinch, not a tap
   if(replayState){closeReplay();return}
   const [w0,h0]=dims(),r=cv.getBoundingClientRect(),tx=(e.clientX-r.left)/r.width*w0-.5,ty=(e.clientY-r.top)/r.height*h0-.5;
   const v=G.view&&NA(G.view);
@@ -2318,6 +2323,35 @@ cv.addEventListener('click',e=>{
   let best=null,bd=3.5;for(const n of nations()){const d=Math.hypot(n.wx-tx,n.wy-ty);if(d<bd){bd=d;best=n}}
   if(best){sheetKind=['n',best.id];nationSheet(best.id)}
 });
+/* ---- pinch-zoom + drag-pan on the map ---- */
+let mapZoom=1,mapPanX=0,mapPanY=0,mapMoved=false;const MAPZMAX=4;
+const mapwrap=$('#mapwrap');
+function mapApply(){
+  const z=mapZoom,baseW=cv.clientWidth,baseH=cv.clientHeight||cv.getBoundingClientRect().height;
+  const minX=Math.min(0,baseW-baseW*z),minY=Math.min(0,baseH-baseH*z);
+  mapPanX=Math.max(minX,Math.min(0,mapPanX));mapPanY=Math.max(minY,Math.min(0,mapPanY));
+  cv.style.transform=`translate(${mapPanX}px,${mapPanY}px) scale(${z})`;
+  const zh=$('#mapzoomhint');if(zh)zh.textContent=z>1.02?z.toFixed(1)+'×':'';
+  if(mapwrap)mapwrap.classList.toggle('zoomed',z>1.02);
+}
+function mapReset(){mapZoom=1;mapPanX=0;mapPanY=0;if(cv)cv.style.transform='';if(mapwrap)mapwrap.classList.remove('zoomed');}
+if(mapwrap){
+  const pts=new Map();let pinchBase=0,pinchZ0=1,pinchMid=null,panLast=null,downXY=null;
+  const dist=()=>{const a=[...pts.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)};
+  const mid=()=>{const a=[...pts.values()];return{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2}};
+  mapwrap.addEventListener('pointerdown',e=>{try{mapwrap.setPointerCapture(e.pointerId)}catch(_){}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===2){pinchBase=dist();pinchZ0=mapZoom;pinchMid=mid();panLast=null}
+    else if(pts.size===1){mapMoved=false;panLast={x:e.clientX,y:e.clientY};downXY={x:e.clientX,y:e.clientY}}});
+  mapwrap.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size>=2&&pinchBase>0){const d=dist(),m=mid(),wr=mapwrap.getBoundingClientRect(),mx=m.x-wr.left,my=m.y-wr.top;
+      const nz=cl(pinchZ0*d/pinchBase,1,MAPZMAX);
+      mapPanX=mx-(mx-mapPanX)*(nz/mapZoom);mapPanY=my-(my-mapPanY)*(nz/mapZoom);mapZoom=nz;
+      if(pinchMid){mapPanX+=m.x-pinchMid.x;mapPanY+=m.y-pinchMid.y}pinchMid=m;mapMoved=true;mapApply()}
+    else if(pts.size===1&&panLast&&mapZoom>1.01){mapPanX+=e.clientX-panLast.x;mapPanY+=e.clientY-panLast.y;panLast={x:e.clientX,y:e.clientY};
+      if(downXY&&Math.hypot(e.clientX-downXY.x,e.clientY-downXY.y)>6)mapMoved=true;mapApply()}});
+  const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinchBase=0;if(pts.size===1){const o=[...pts.values()][0];panLast={x:o.x,y:o.y};downXY={x:o.x,y:o.y}}else if(pts.size===0)panLast=null};
+  mapwrap.addEventListener('pointerup',up);mapwrap.addEventListener('pointercancel',up);
+}
 function after(){N=null;save();G.dirty=true;offKey='';renderAdd()}
 $('#addf').onsubmit=e=>{e.preventDefault();$('#addmsg').textContent=addFounder($('#fn').value,$('#ln').value,$('#dob').value,$('#na').value,($('#gsel')&&$('#gsel').value)||'');
   $('#fn').value='';$('#ln').value='';$('#dob').value='';$('#na').value='';if($('#gsel'))$('#gsel').value='';after()};
