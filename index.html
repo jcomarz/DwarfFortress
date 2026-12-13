@@ -981,7 +981,8 @@ function interact(a,b,ctx){
   if(v>18){r.a+=3+rnd()*6;a.mood+=2;b.mood+=2;
     if(chance(.03))log(shared?`${nm(a)} and ${nm(b)} talked until closing time about ${a.like}.`:pick([`${nm(a)} taught ${nm(b)} a card trick${a.gift?' that was not entirely a trick':''}.`,`${nm(a)} helped ${nm(b)} move flats.`,`${nm(a)} and ${nm(b)} sang karaoke until the bar threw them out.`,`${nm(a)} lent ${nm(b)} a book they never got back.`]),{m:1})}
   else if(v<-18){const f=(ctag(a,'feud')||ctag(b,'feud'))?1.3:1;r.a-=(4+rnd()*7)*f;a.mood-=3;b.mood-=3;
-    if(chance(.04))log(clash?`${nm(a)} and ${nm(b)} fell out over ${a.like===b.dislike?a.like:b.like}.`:pick([`${nm(a)} and ${nm(b)} argued about rent until the whole bar was listening.`,`${nm(a)} posted something about ${nm(b)} that they later deleted.`,`${nm(a)} said something about ${cn(b.clan)} that ${nm(b)} will not repeat.`]),{m:1});
+    if(chance(.04)&&day()-(r.lo||-1e9)>1.3*YD){r.lo=day();const deep=r.en||r.a<=-70;
+      log(deep?pick([`The feud between ${nm(a)} and ${nm(b)} flared up again — colder each time.`,`${nm(a)} and ${nm(b)} crossed paths, and neither pretended to be civil.`,`Old grievances between ${nm(a)} and ${nm(b)} surfaced once more.`]):clash?`${nm(a)} and ${nm(b)} fell out over ${a.like===b.dislike?a.like:b.like}.`:pick([`${nm(a)} and ${nm(b)} argued about rent until the whole bar was listening.`,`${nm(a)} posted something about ${nm(b)} that they later deleted.`,`${nm(a)} said something about ${cn(b.clan)} that ${nm(b)} will not repeat.`]),{m:1});}
     const bm=(law('duel')?1.6:1)*(law('calm')?.5:1)*((ctag(a,'riddle')||ctag(b,'riddle'))?.4:1);
     if(ctx==='bar'&&v<-32&&r.a<-35&&a.t.temper+b.t.temper>.4&&chance(.25*bm))fight(a,b);
     else if(a.gift&&a.t.kindness<-.3&&r.a<-50&&chance(.05))curse(a,b)}
@@ -1026,6 +1027,12 @@ function marry(a,b,quiet){
 function divorce(a,b,why){a.spouse=null;b.spouse=null;const r=rel(a,b);r.court=0;r.r=0;
   const m=a.t.ambition<b.t.ambition?a:b;m.home=newHome();a.mood-=20;b.mood-=20;
   log(`${nm(a)} and ${nm(b)} divorced${why||''}, and ${nm(m)} moved out.`)}
+function brawlLine(w,l,fc){
+  if(fc<=1)return `${nm(w)} and ${nm(l)} got into a fight outside the bar. ${nm(l)} came off worse.`;
+  if(fc===2)return `${nm(w)} and ${nm(l)} came to blows again — the grudge is no secret now.`;
+  if(fc<=4)return pick([`${nm(w)} and ${nm(l)} brawled yet again; the regulars no longer look up.`,`Another night, another fight between ${nm(w)} and ${nm(l)}. ${nm(l)} limped home.`]);
+  return pick([`${nm(w)} and ${nm(l)}'s long war of fists rolled on — ${nm(l)} the worse for it, as ever.`,`The whole street knows to clear out when ${nm(w)} and ${nm(l)} are both drinking.`]);
+}
 function fight(a,b){
   const magic=a.gift&&b.gift;
   const pw=p=>p.t.bravery+(p.gift?(p.sk.arcana||0)/5:0)+p.t.temper*.3+rnd()*1.6;
@@ -1034,9 +1041,10 @@ function fight(a,b){
     die(l,magic?`was killed by ${nm(w)} in an illegal duel`:`was killed in a fight with ${nm(w)}`);
     for(const id of [l.spouse,...l.children,...l.parents].filter(Boolean)){const k=G.people[id];if(k&&k.status==='here'&&ageOf(k)>=16){rel(k,w).a=-90;if(chance(.35)&&!k.vow){k.vow={k:'revenge',t:w.id,d:day()};log(`${nm(k)} swore that ${nm(w)} would pay.`)}}}
     shiftClans(w.clan,l.clan,-.3);prestige(w.clan,-3);exile(w,'went to prison');
-  }else{l.hurt=ri(2,8);l.mood-=20;w.mood+=5;
-    log(magic?`${nm(w)} and ${nm(l)} duelled in the alley behind the bar. ${nm(l)} lost, and spent a week growing back their eyebrows.`:`${nm(w)} and ${nm(l)} got into a fight outside the bar. ${nm(l)} came off worse.`,{m:1});
-    if(magic&&chance(.25)){log(`The Concealment Office fined ${nm(w)} and ${nm(l)} for duelling where ordinary people could see.`,{m:1});w.mood-=10}}
+  }else{l.hurt=ri(2,8);l.mood-=20;w.mood+=5;const r=rel(w,l);r.fc=(r.fc||0)+1;
+    if(day()-(r.fl||-1e9)>1.1*YD){r.fl=day();
+      log(magic?`${nm(w)} and ${nm(l)} duelled in the alley behind the bar. ${nm(l)} lost, and spent a week growing back their eyebrows.`:brawlLine(w,l,r.fc),{m:1});
+      if(magic&&chance(.25)){log(`The Concealment Office fined ${nm(w)} and ${nm(l)} for duelling where ordinary people could see.`,{m:1});w.mood-=10}}}
 }
 function exile(p,how='was run out of town'){
   const dest=nations().filter(n=>n!==N&&!n.empty&&nrel(N,n).v<0);
@@ -2832,18 +2840,38 @@ function identifyTile(n,x,y){if(x<0||y<0||x>=W||y>=H)return null;const ch=n.map[
   const hi=n.homes.findIndex(hh=>hh[0]===x&&hh[1]===y);
   if(hi>=0){const res=[];for(const id of n.mem){const p=G.people[id];if(p&&p.status==='here'&&p.home===hi)res.push(p)}return {title:ch==='▒'?'An apartment block':'A house',ids:res.map(p=>p.id),body:res.length?'Home to '+res.length+' '+(res.length>1?'people':'person'):'Empty right now'};}
   return {title:GLYPH[ch]||'open ground',body:''};}
+function fateLine(p){if(!p)return'';
+  if(p.status==='here'||p.status==='away')return 'still living'+(ageOf(p)?`, aged ${ageOf(p)}`:'');
+  if(p.status==='dead')return `died${p.endDay?' '+dstr(p.endDay):''}${p.cause?' — '+esc(plainTxt(p.cause)):''}`;
+  if(p.status==='gone')return `${p.cause?esc(plainTxt(p.cause)):'left the world'}${p.endDay?' '+dstr(p.endDay):''}`;
+  return esc(p.status||'')}
 function openRipple(e){
   if(!e)return;sheetKind=null;
-  const ids=new Set();for(const m of (e.t||'').matchAll(/@(\d+)/g))ids.add(+m[1]);
+  const ids=new Set(e.cast||[]);for(const m of (e.t||'').matchAll(/@(\d+)/g))ids.add(+m[1]);
   const cities=new Set(e.n||[]);
-  const horizon=e.d+6*YD;
-  const shares=e2=>{if(e2.n)for(const c of e2.n)if(cities.has(c))return true;for(const m of (e2.t||'').matchAll(/@(\d+)/g))if(ids.has(+m[1]))return true;return false};
+  // the people at the centre of this moment, and whoever it touched
+  const circle=new Set(ids);
+  const widen=p=>{if(!p)return;if(p.spouse)circle.add(p.spouse);for(const c of (p.children||[]))circle.add(c);for(const pa of (p.parents||[]))circle.add(pa);
+    const af=G.aftermath&&G.aftermath[p.id];if(af){[af.widow,af.heir,af.successor,af.awoke].forEach(x=>x&&circle.add(x));for(const id of (af.orphans||[]))circle.add(id);for(const id of (af.kin||[]))circle.add(id);for(const c of (af.close||[]))circle.add(c.id)}
+    const R=(typeof strongRels==='function')?strongRels(p):null;if(R){for(const k of ['foe','pal','crush'])if(R[k]&&R[k][0])circle.add(R[k][0].id)}};
+  for(const id of ids)widen(P(id));
+  const dead=[...ids].map(id=>P(id)).filter(p=>p&&(p.status==='dead'||p.status==='gone'));
+  const horizon=e.d+8*YD;
+  const shares=e2=>{if(e2.n)for(const c of e2.n)if(cities.has(c))return true;const s=new Set(e2.cast||[]);for(const m of (e2.t||'').matchAll(/@(\d+)/g))s.add(+m[1]);for(const id of s)if(circle.has(id))return true;return false};
   const after=[];for(const e2 of G.log){if(e2===e||e2.d<e.d||e2.d>horizon)continue;if(shares(e2))after.push(e2)}
   after.sort((a,b)=>a.d-b.d);
+  // aftermath of a notable death — who it hit and how
+  let aftHTML='';for(const p of dead){const af=G.aftermath&&G.aftermath[p.id];if(af){aftHTML=`<h3>How it landed on the city</h3>`+aftermathHTML(af);break}}
+  // the immediate family, and what became of each (deterministic, always shown for a death)
+  let famHTML='';for(const p of dead){const fam=[];if(p.spouse&&P(p.spouse))fam.push(['Partner',p.spouse]);
+    for(const c of (p.children||[]))if(P(c))fam.push(['Child',c]);
+    for(const pa of (p.parents||[]))if(P(pa))fam.push(['Parent',pa]);
+    if(fam.length)famHTML+=`<h3>${esc((p.first||'')+' '+(p.last||'')).trim()}'s circle, after</h3>`+fam.map(([rl,id])=>`<div style="padding:2px 0">${link(id)} <span class="hint">${rl} · ${fateLine(P(id))}</span></div>`).join('')}
   const people=[...ids].map(id=>P(id)).filter(Boolean),cnames=[...cities].map(c=>NA(c)).filter(Boolean);
-  const who=(people.length||cnames.length)?`<div class="hint" style="margin:8px 0">Threads following ${[...people.map(p=>link(p.id)),...cnames.map(n=>ncolLink(n))].join(', ')}</div>`:'';
-  const body=after.length?`<h3>What followed</h3>`+after.slice(0,40).map(e2=>`<div class="ent"><b>${dstr(e2.d)}</b>${fmt(e2.t)}</div>`).join(''):'<div class="hint" style="margin-top:8px">No ripples traced — this moment left no mark on the same people or cities within six years.</div>';
-  $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2>Ripple</h2><button id="x">Close</button></div><div class="box" style="margin:8px 0"><b>${dstr(e.d)}</b> ${fmt(e.t)}</div>${who}${body}`;
+  const who=(people.length||cnames.length)?`<div class="hint" style="margin:8px 0">Following ${[...people.map(p=>link(p.id)),...cnames.map(n=>ncolLink(n))].join(', ')} and those closest to them</div>`:'';
+  const flow=after.length?`<h3>What followed</h3>`+after.slice(0,50).map(e2=>`<div class="ent"><b>${dstr(e2.d)}</b> ${fmt(e2.t)}</div>`).join(''):'';
+  const nothing=(!aftHTML&&!famHTML&&!after.length)?`<div class="hint" style="margin-top:8px">${(people.length||cnames.length)?'The years after left no recorded mark on them or their circle.':'This is a moment of atmosphere — it names no one to follow.'}</div>`:'';
+  $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2>Ripple</h2><button id="x">Close</button></div><div class="box" style="margin:8px 0"><b>${dstr(e.d)}</b> ${fmt(e.t)}</div>${who}${aftHTML}${famHTML}${flow}${nothing}`;
   openSheet();
 }
 function showPlace(info){sheetKind=null;$('#card').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2>${esc(info.title)}</h2><button id="x">Close</button></div>${info.body?`<div class="hint" style="margin-top:6px">${esc(info.body)}</div>`:''}${info.ids&&info.ids.length?'<div style="margin-top:6px">'+info.ids.slice(0,8).map(id=>link(id)).join(', ')+'</div>':''}<div class="hint" style="margin-top:10px">Tip: tap <b>Key</b> under the map to see what every symbol means.</div>`;openSheet();}
