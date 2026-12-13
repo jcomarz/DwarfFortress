@@ -808,7 +808,31 @@ function step(){
   if(h===23){eachCity(endDay);worldDay()}
 }
 /* ---------- deep lore: favorited people live richer, evolving lives (bounded to save compute) ---------- */
+// DF-style body model — only focused (favorited) people carry one, so ailments stay cheap
+function ensureBody(p){if(!p.body)p.body={ailments:[]};return p.body}
+function healthBeat(p){
+  const b=ensureBody(p),a=ageOf(p),pr=pron(p),r=rnd();
+  const chronic=b.ailments.filter(x=>x.chronic),acute=b.ailments.filter(x=>!x.chronic);
+  if(acute.length&&r<.35){const ail=acute[0];b.ailments=b.ailments.filter(x=>x!==ail);p.mood+=5;log(`${nm(p)} is back on ${pr.p} feet after ${ail.name}.`,{m:1,cast:[p.id]});return}
+  if(chronic.length&&r<.6){const ail=pick(chronic);p.mood-=4+ail.sev*2;
+    if(a>60&&ail.sev<3&&chance(.3)){ail.sev++;log(`${nm(p)}'s ${ail.name} has worsened with the years.`,{m:1,cast:[p.id]})}
+    else log(pick([`${nm(p)}'s ${ail.name} is acting up again${chance(.5)?' this winter':''}.`,`A bad spell with ${ail.name} kept ${nm(p)} home for days.`,`${nm(p)} has learned to work around ${ail.name}, most days.`]),{m:1,cast:[p.id]});
+    if(ail.fatal&&ail.sev>=3&&a>65&&chance(.25)){die(p,`finally succumbed to ${ail.name}`);return}
+    if(ail.sev>=2&&p.career&&chance(.15)){const t=TRACKS[p.career.k];if(t&&p.career.rk>0){p.career.rk--;log(`${nm(p)} had to step back at work; ${ail.name} has caught up with ${pr.o}.`,{m:1,cast:[p.id]})}}
+    return}
+  if(chronic.length>=4||!chance(a>=68?.22:.07))return;   // new ailments are occasional, more likely with age
+  const old=a>=68;
+  let pool=old
+    ?[{part:'eyes',name:'failing eyesight',chronic:true,sev:1},{part:'heart',name:'a weak heart',chronic:true,sev:1,fatal:true},{part:'chest',name:'a weakening chest',chronic:true,sev:1,fatal:true},{part:'joints',name:'aching joints',chronic:true,sev:1},{part:'mind',name:'a fading memory',chronic:true,sev:1}]
+    :[{part:'knee',name:'a bad knee',chronic:true,sev:1},{part:'shoulder',name:'a ruined shoulder',chronic:true,sev:1},{part:'hand',name:'a scarred hand',chronic:true,sev:1},{part:'leg',name:'a limp',chronic:true,sev:1},{part:'back',name:'a bad back',chronic:true,sev:1},{part:'nose',name:'a broken nose that never set right',chronic:true,sev:1},{part:'gut',name:'a lingering fever',chronic:false,sev:1}];
+  pool=pool.filter(x=>!b.ailments.some(y=>y.part===x.part));if(!pool.length)return;
+  const ail=Object.assign({},pick(pool),{since:day()});b.ailments.push(ail);p.mood-=5;
+  const how=ail.chronic?pick([`took a bad fall and will carry ${ail.name} for it`,`came out of a rough season with ${ail.name}`,`picked up ${ail.name}, and the healers can do little`]):`came down with ${ail.name}`;
+  log(`${nm(p)} ${how}.`,{m:1,cast:[p.id]});
+}
 function deepLife(p){
+  if(chance(.22)){healthBeat(p);return}
+
   const circle=[];const sp=p.spouse&&G.people[p.spouse];if(sp&&isLive(sp))circle.push(sp);
   for(const id of (p.children||[])){const c=G.people[id];if(c&&isLive(c))circle.push(c)}
   const peers=here().filter(q=>q!==p&&isLive(q)&&q.id!==p.spouse);
@@ -1654,6 +1678,7 @@ function cupMatch(A,B,seasonGoals){
   const scorers=win.squad.filter(s=>s.pos.k!=='keeper'),lk=lose.squad.find(s=>s.pos.k==='keeper'),hl=[];
   // the Cup is lethal magic — rarely a player is killed mid-match
   if(chance(.025)){const vic=pick([...A.squad,...B.squad]).p;if(vic&&isLive(vic)){const vn=NA(vic.n);if(vn){const pv=N;N=vn;die(vic,pick(['was killed when a Cup channel went wild','died in a collision of wards mid-match','took a fatal backlash in the Arcane Cup']));N=pv;hl.push({t:`Tragedy in the Cup — ${nm(vic)} of ${nn(vn)} was killed mid-match.`,cast:[vic.id]})}}}
+  else if(chance(.04)){const v=pick([...A.squad,...B.squad]).p;if(v&&isLive(v)&&v.fav){const bd=ensureBody(v);if(!bd.ailments.some(x=>x.part==='arena')){bd.ailments.push({part:'arena',name:'an arena injury',chronic:true,sev:2,since:day()});v.mood-=10;hl.push({t:`${nm(v)} was carried off with an arena injury that may shadow ${pron(v).p} playing days.`,cast:[v.id]})}}}
   for(let g=0;g<ws;g++){const s=pick(scorers.length?scorers:win.squad);s.p.cup.goals++;if(seasonGoals)seasonGoals[s.p.id]=(seasonGoals[s.p.id]||0)+1;
     if(g===0){const mv=pick(CUP_MOVES[s.pos.k]||CUP_MOVES.striker);
       hl.push({t:`${nm(s.p)} (${s.pos.nm}, ${nn(win.n)}) ${mv}${lk?` past ${nm(lk.p)} of ${nn(lose.n)}`:''}.`,cast:[s.p.id,lk&&lk.p.id].filter(Boolean)})}}
@@ -1810,7 +1835,7 @@ function worldHash(){           // deterministic checksum of canonical sim state
   const mf=f=>mix(Math.round((f||0)*100)|0),ms=s=>{s=''+s;for(let i=0;i<s.length;i++)mix(s.charCodeAt(i))};
   mix(G.rs);mix(G.tick);mix(G.nextId);mix(G.nextN);mix((G.refugees||[]).length);
   for(const t of (G.threads||[])){mix(t.nid);mix(t.stage);ms(t.kind)}
-  for(const id of G.ids){const p=G.people[id];if(!p)continue;mix(id);mix(p.n);ms(p.status);mix(p.born);mix(p.endDay||0);mf(p.mood);mix(p.spouse||0);ms(p.clan||'');ms(p.sex||'');mix(p.gift?p.gift.pow:0);mix(p.career?p.career.rk:63);mix((p.money||0)|0);mix(p.home||0);mix(p.hurt|0);mix(p.beast?1:0);mix((p.children||[]).length);mix(p.fame|0);mix(p.cup?p.cup.goals|0:0);mix(p.fav?1:0)}
+  for(const id of G.ids){const p=G.people[id];if(!p)continue;mix(id);mix(p.n);ms(p.status);mix(p.born);mix(p.endDay||0);mf(p.mood);mix(p.spouse||0);ms(p.clan||'');ms(p.sex||'');mix(p.gift?p.gift.pow:0);mix(p.career?p.career.rk:63);mix((p.money||0)|0);mix(p.home||0);mix(p.hurt|0);mix(p.beast?1:0);mix((p.children||[]).length);mix(p.fame|0);mix(p.cup?p.cup.goals|0:0);mix(p.fav?1:0);mix(p.body?p.body.ailments.length:0)}
   for(const nid of G.nids){const n=G.nations[nid];if(!n)continue;mix(nid);mix(n.mem.length);mix((n.wealth||0)|0);mf(n.prestige);mix(n.tech|0);mix(n.ruler||0);mix(n.empty?1:0);mix((n.estab||[]).length);mf(n.mstance)}
   const rk=Object.keys(G.nrel).sort();for(const k of rk){const r=G.nrel[k];ms(k);mf(r.v);mix(r.war?1:0)}
   return h>>>0;
@@ -2220,6 +2245,7 @@ function legend(id){
   ${p.sk?secHTML('skills','Skills',SK.concat(p.gift?['arcana']:[]).map(sk2=>`<div class="meter"><span style="width:84px">${sk2}</span><i><span style="left:0;width:${Math.min(100,skill(p,sk2)*6)}%${sk2==='arcana'?';background:var(--arc)':''}"></span></i>${Math.floor(skill(p,sk2))}</div>`).join('')):''}
   ${rels.length?secHTML('bonds','People in their life',rels.slice(0,12).map(([q,r])=>`<div>${link(q.id)} <span class="hint">${lbl(r)}${q.status!=='here'?' (gone)':''}</span></div>`).join('')):''}
   ${(p.cup&&p.cup.apps)?secHTML('cup','Arcane Cup',`<div>${esc(ucf(p.cup.pos||'player'))} · ${p.cup.apps} app${p.cup.apps===1?'':'s'}${p.cup.goals?` · ${p.cup.goals} goal${p.cup.goals===1?'':'s'}`:''}${p.cup.saves?` · ${p.cup.saves} saves`:''}${p.cup.titles?` · ${p.cup.titles}× champion`:''}${p.cup.mvp?` · ${p.cup.mvp}× tournament MVP`:''}</div>${G.cup&&G.cup.topScorer===id?'<div class="hint">Reigning top scorer of the Cup.</div>':''}`):''}
+  ${(p.body&&p.body.ailments&&p.body.ailments.length)?secHTML('body','Body &amp; health',p.body.ailments.map(x=>`<div>${esc(ucf(x.name))}${x.sev>=3?' <span style="color:var(--bad)">(severe)</span>':x.sev===2?' <span class="hint">(worsening)</span>':''}${x.chronic?'':' <span class="hint">(passing)</span>'}${x.since!=null?` <span class="hint">· since ${dstr(x.since).replace('Year ','Y')}</span>`:''}</div>`).join('')):''}
   ${items.length?secHTML('owns','Possessions',items.map(i=>`<div>${i.magic?'<span style="color:var(--arc)">✧</span> ':''}'${esc(i.name)}', a ${esc(i.kind)}${i.maker!==id?' made by '+link(i.maker):''}</div>`).join('')):''}
   ${(p.status==='dead'&&G.aftermath&&G.aftermath[id])?secHTML('aftermath','Aftermath of their death',aftermathHTML(G.aftermath[id])):''}
   ${(p.pastLives&&p.pastLives.length)?secHTML('past','Past lives ('+p.pastLives.length+')',pastLivesHTML(p)):''}
