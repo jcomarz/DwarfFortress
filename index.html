@@ -1004,6 +1004,14 @@ function reincarnate(p){
     p.sk=p.sk||{};p.owns=p.owns||[];p.children=p.children||[];p.parents=p.parents||[];if(p.money==null)p.money=0;if(p.housing==null)p.housing=0;if(p.career===undefined)p.career=null;if(p.fame==null)p.fame=0;if(!p.t)p.t={};
     G.people[p.id]=p;if(!G.ids.includes(p.id))G.ids.push(p.id);if(ARCH[p.id]){delete ARCH[p.id];archDirty=true}
   }
+  // soul lineage: preserve the life that just ended before this soul begins a new one
+  p.pastLives=p.pastLives||[];
+  p.pastLives.push({name:p.first+' '+p.last,born:p.born,endDay:p.endDay,cause:p.cause,title:p.title||null,status:p.status,aft:(G.aftermath&&G.aftermath[p.id])||null,life:(p.life||[]).map(e=>({d:e.d,t:e.t}))});
+  if(p.pastLives.length>8)p.pastLives.shift();
+  if(G.aftermath&&G.aftermath[p.id]){delete G.aftermath[p.id];if(G.aftIds){const ai=G.aftIds.indexOf(p.id);if(ai>=0)G.aftIds.splice(ai,1)}}
+  p.lifeNo=(p.lifeNo||1)+1;p.life=[];p.title=null;p.vow=null;delete p.beast;p.hex=0;   // reborn as an ordinary citizen, a clean slate
+  p.born=day()-ri(18,24)*YD;                                      // a genuine new lifetime: reborn young, not elderly
+  if(p.spouse){const sp0=G.people[p.spouse];if(sp0&&sp0.spouse===p.id)sp0.spouse=null;p.spouse=null}  // the old bond doesn't carry over
   p.status='here';p.endDay=null;p.cause=null;p.hurt=0;if((p.mood||0)<10)p.mood=10;
   for(const k in (n.graves||{}))if(n.graves[k]===p.id){const[gx,gy]=k.split(',').map(Number);if(tile(gx,gy)==='+')setTile(gx,gy,'_');delete n.graves[k]}
   if(n.mem.indexOf(p.id)<0)addMem(p,n);
@@ -1011,7 +1019,7 @@ function reincarnate(p){
   try{assignSpots(p)}catch(e){}
   G.keyIdx[p.key]=p.id;const f=n.founder&&P(n.founder);if(!f||!isLive(f))n.founder=p.id;
   recentPush(p.id);
-  log(`${nm(p)} returned to ${nn(n)} — the founder's line endures.`,{w:1,k:'rebirth',cast:[p.id]});
+  log(`${nm(p)} was born again in ${nn(n)}, the ${ord(p.lifeNo)} life of a founder's soul — the line endures.`,{w:1,k:'rebirth',cast:[p.id]});
   N=prev;return p;
 }
 function fallenFounders(){const out=[],seen=new Set();for(const key in (G.keyIdx||{})){if(seen.has(key))continue;seen.add(key);const cur=P(G.keyIdx[key]);if(cur&&cur.status!=='here'&&cur.status!=='away')out.push(cur)}return out}
@@ -1399,6 +1407,14 @@ function arcaneAct(p){
 }
 /* ---------- emergent magic threads (persistent, cascading consequences) ---------- */
 function ucf(s){return s?s[0].toUpperCase()+s.slice(1):s}
+function ord(n){const s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0])}
+function pastLivesHTML(p){const pl=p.pastLives||[];let h='';
+  for(let i=pl.length-1;i>=0;i--){const L=pl[i];const ended=L.status==='gone'?'left the world':L.cause?fmt(L.cause):'died';
+    h+=`<div class="box" style="margin:6px 0"><b>${ord(i+1)} life</b> — ${esc(L.name)}${L.title?`, ${esc(L.title)}`:''}<br><span class="hint">${dstr(L.born)} – ${L.endDay?dstr(L.endDay):'?'} · ${ended}</span>`;
+    if(L.life&&L.life.length)h+=`<div style="margin-top:4px">${L.life.slice().reverse().map(e=>`<div class="ent"><b>${dstr(e.d)}</b>${fmt(e.t)}</div>`).join('')}</div>`;
+    if(L.aft)h+=`<div style="margin-top:4px">${aftermathHTML(L.aft)}</div>`;
+    h+='</div>';}
+  return h;}
 function cityStance(n){return n.mstance||0}                     // -4 fearful … +4 celebratory
 function nudgeStance(n,d){n.mstance=cl((n.mstance||0)+d,-4,4)}
 function foodVenues(n){return (n.estab||[]).filter(v=>!v.shut&&['bar','cafe','noodle','diner'].includes(v.kind))}
@@ -2093,7 +2109,7 @@ function legend(id){
   const lbl=r=>r.en?'sworn enemy':r.riv?'rival':r.bf?'best friend':r.f?'friend':r.court?'dating':r.a>0?'fond':'dislikes';
   const vowTxt=v=>v.k==='master'?`to be the best in town at ${v.s==='arcana'?'their magic':v.s}`:v.k==='revenge'?`that ${link(v.t)} would pay`:v.k==='journey'?'to see the world':v.k==='build'?'to finish what they started building':v.k==='lead'?'to become mayor':'not to grow old alone';
   $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="color:${ccol(c)}">${esc(p.first+' '+p.last)}${p.title?' <span style="font-size:15px;color:var(--dim)">'+esc(p.title)+'</span>':''}</h2>
-  <div class="hint">${n?fmt(nn(n))+(n.ruler===id?' (mayor)':n.founder===id?' (founder)':'')+' · ':''}${c?fmt(cn(c.key))+' · ':''}Born ${dstr(p.born)}<br>${st}</div>
+  <div class="hint">${n?fmt(nn(n))+(n.ruler===id?' (mayor)':n.founder===id?' (founder)':'')+' · ':''}${c?fmt(cn(c.key))+' · ':''}Born ${dstr(p.born)}${p.lifeNo>1?' · '+ord(p.lifeNo)+' life':''}<br>${st}</div>
   ${p.code?`<div class="hint">ID ${esc(p.code)}${p.wave?' · '+esc(dlabel(p.wave))+' wave':' · founder'} · born ${p.bm?['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][p.bm]+' ':''}${p.by}</div>`:p.cid?`<div class="hint">Citizen ${p.cid} · ${esc(dlabel(p.wave))} wave</div>`:''}</div><button id="x">Close</button></div>
   <div class="bar"><button data-pin="${id}">Show on map</button><button id="favBtn">${p.fav?'★ Favorited':'☆ Favorite'}</button>${!vwOn&&isLive(p)?`<button id="sexM" class="${p.sex==='M'?'on':''}">♂ Male</button><button id="sexF" class="${p.sex==='F'?'on':''}">♀ Female</button>`:''}</div>
   ${!vwOn&&isLive(p)?`<div class="bar"><input type="text" id="renFirst" value="${esc(p.first)}" style="flex:1;min-width:90px" placeholder="First"><input type="text" id="renLast" value="${esc(p.last)}" style="flex:1;min-width:90px" placeholder="Last"><button id="renGo">Rename</button></div>`:''}
@@ -2111,6 +2127,7 @@ function legend(id){
   ${(p.cup&&p.cup.apps)?secHTML('cup','Arcane Cup',`<div>${esc(ucf(p.cup.pos||'player'))} · ${p.cup.apps} app${p.cup.apps===1?'':'s'}${p.cup.goals?` · ${p.cup.goals} goal${p.cup.goals===1?'':'s'}`:''}${p.cup.saves?` · ${p.cup.saves} saves`:''}${p.cup.titles?` · ${p.cup.titles}× champion`:''}${p.cup.mvp?` · ${p.cup.mvp}× tournament MVP`:''}</div>${G.cup&&G.cup.topScorer===id?'<div class="hint">Reigning top scorer of the Cup.</div>':''}`):''}
   ${items.length?secHTML('owns','Possessions',items.map(i=>`<div>${i.magic?'<span style="color:var(--arc)">✧</span> ':''}'${esc(i.name)}', a ${esc(i.kind)}${i.maker!==id?' made by '+link(i.maker):''}</div>`).join('')):''}
   ${(p.status==='dead'&&G.aftermath&&G.aftermath[id])?secHTML('aftermath','Aftermath of their death',aftermathHTML(G.aftermath[id])):''}
+  ${(p.pastLives&&p.pastLives.length)?secHTML('past','Past lives ('+p.pastLives.length+')',pastLivesHTML(p)):''}
   ${secHTML('life','Life',p.life.slice().reverse().map(e=>`<div class="ent"><b>${dstr(e.d)}</b>${fmt(e.t)}</div>`).join(''))}`;
   openSheet();
   const fb=$('#favBtn');if(fb)fb.onclick=()=>{p.fav=!p.fav;save();legend(id);G.dirty=true};
