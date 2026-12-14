@@ -2790,23 +2790,24 @@ function workThought(p){const m={barista:'If one more person orders a decaf flat
 }
 function buildThoughts(p){
   const a=ageOf(p),n=NA(p.n),R=strongRels(p),h=G.tick%24,C=[],add=(w,t)=>{if(t)C.push([w,t])},name=q=>q?q.first:'';
-  if(p.hex)add(5,`Nothing has gone right since the hex. ${pick(['My tea tastes of rust.','Every light turns red for me.','The pigeons have it in for me.'])}`);
+  const _lr=mb(xmur3('bt|'+p.id+'|'+Math.floor(day()))()),lp=arr=>arr[(_lr()*arr.length)|0];   // day-seeded: rotates daily, and never touches the canonical RNG
+  if(p.hex)add(5,`Nothing has gone right since the hex. ${lp(['My tea tastes of rust.','Every light turns red for me.','The pigeons have it in for me.'])}`);
   if(p.vow)add(4,{master:`Keep at it. I will be the best ${p.vow.s==='arcana'?'in town at this craft':'at '+p.vow.s+' in town'} if it kills me.`,revenge:`${name(G.people[p.vow.t])} still has not paid for it. Not yet.`,journey:`There is a whole world past the city limits. I can feel it pulling.`,build:`When it is finished, they will remember who built it.`,lead:`This city could be run so much better — by me.`,love:`I am not going to grow old alone. I refuse.`}[p.vow.k]);
   if(R.crush)add(4,`Cannot stop thinking about ${name(R.crush[0])}. This is getting ridiculous.`);
   if(R.foe)add(h>=17&&h<23?3.5:2.5,`If ${name(R.foe[0])} shows their face tonight, I do not know what I will do.`);
   if(p.prophecy&&!p.prophecy.done)add(2.5,{title:`The seer said I would be known across the world. Some days I almost believe it.`,lead:`Me, run this place? The seer seemed sure.`,far:`"You will die far from home," she said. Cheerful.`,old:`"You will outlive them all." I would rather not, honestly.`}[p.prophecy.k]);
   if(p.gift)add(1.5,`Nearly slipped in front of the normals again. The Office would have loved that.`);
-  if(p.mood<-40)add(3,pick([`Some days I do not know why I get up.`,`It all feels like a lot right now.`]));
-  else if(p.mood<0)add(2,pick([`Just need to get through this week.`,`Could be better. Could be a lot worse.`]));
-  else if(p.mood>40)add(2,pick([`Things are actually good right now. Strange to say it.`,`I would not trade this for much.`]));
+  if(p.mood<-40)add(3,lp([`Some days I do not know why I get up.`,`It all feels like a lot right now.`]));
+  else if(p.mood<0)add(2,lp([`Just need to get through this week.`,`Could be better. Could be a lot worse.`]));
+  else if(p.mood>40)add(2,lp([`Things are actually good right now. Strange to say it.`,`I would not trade this for much.`]));
   if(h>=7&&h<17&&SK.includes(p.ws))add(2,workThought(p));
   if(p.phase==='eve'&&p.out)add(2,R.pal?`Good to have ${name(R.pal)} around on a night like this.`:`One more round will not hurt. Probably.`);
   if((h<7||h>=23)&&R.sp)add(1.5,`${name(R.sp)} is already asleep. I should be too.`);
   add(1,`Could really go for ${p.like} right now.`);
   if(p.t.curiosity>.4)add(1,`Wonder what is down that street I have never walked.`);
   if(p.t.ambition>.5)add(1,`I want more than this. I always have.`);
-  if(a<13)add(2,pick([`Is it the weekend yet?`,`When I grow up I am doing whatever I want.`]));
-  else if(a>=70)add(1.5,pick([`These kids have no idea how good they have got it. Still, they are alright.`,`Slower than I was. But I have seen a few things.`]));
+  if(a<13)add(2,lp([`Is it the weekend yet?`,`When I grow up I am doing whatever I want.`]));
+  else if(a>=70)add(1.5,lp([`These kids have no idea how good they have got it. Still, they are alright.`,`Slower than I was. But I have seen a few things.`]));
   if(!C.length)add(1,`Just another day in ${n.name}.`);
   return C;
 }
@@ -2872,29 +2873,34 @@ function anticipations(p){
   return {up:up.slice(0,2),dread:dread.slice(0,2)};
 }
 function otherEyes(p){
-  const R=strongRels(p),rr=antRng(p),lp=a=>a[(rr()*a.length)|0],cand=[];
+  const R=strongRels(p),rr=mb(xmur3('eyes|'+p.id+'|'+Math.floor(day()))()),lp=a=>a[(rr()*a.length)|0],cand=[];
   if(R.sp)cand.push([R.sp,'partner']);if(R.pal&&R.pal[0])cand.push([R.pal[0],'friend']);if(R.foe&&R.foe[0])cand.push([R.foe[0],'rival']);if(R.crush&&R.crush[0])cand.push([R.crush[0],'admirer']);
   for(const id of (p.children||[])){const c=P(id);if(c&&isLive(c)&&ageOf(c)>=10){cand.push([c,'child']);break}}
+  for(const id of (p.parents||[])){const c=P(id);if(c&&isLive(c)){cand.push([c,'parent']);break}}
   if(!cand.length)return '';
-  const [o,role]=cand[(rr()*cand.length)|0],rel=relQ(o,p)||relQ(p,o)||{a:0};
-  let view;
-  if(role==='partner')view=lp([`${o.first} knows ${p.first} better than anyone — the moods, the tells, the good in them most people miss.`,`${o.first} worries about ${p.first} more than ${p.first} realizes.`,`After all these years, ${o.first} can read ${p.first} across a room.`]);
-  else if(role==='rival'||rel.a<0)view=lp([`${o.first} can't stand the way ${p.first} carries themselves.`,`To ${o.first}, ${p.first} is mostly talk — and a grudge that won't quit.`,`${o.first} keeps a quiet tally of everything ${p.first} has done.`]);
-  else if(role==='admirer')view=lp([`${o.first} lights up a little whenever ${p.first} is in the room, and hates that it shows.`,`${o.first} has rehearsed what they'd say to ${p.first} a dozen times.`]);
-  else if(role==='child')view=lp([`${o.first} is still working out whether to be like ${p.first} or nothing like them.`,`To ${o.first}, ${p.first} is just... home, for better or worse.`]);
-  else view=lp([`${o.first} thinks ${p.first} is good people, mostly.`,`${o.first} would have ${p.first}'s back in a pinch, and has.`,`${o.first} finds ${p.first} easier to be around than most.`]);
-  let reinterp='';const shared=(p.life||[]).filter(e=>e&&e.t&&e.d!=null&&e.t.indexOf('@'+o.id)>=0).sort((a,b)=>b.d-a.d)[0];
-  if(shared){const txt=shared.t.toLowerCase(),when=dstr(shared.d),neg=/fight|fell out|falling-out|argu|grudge|cold|couldn't take back|came off worse|rival|brawl/.test(txt),pos=/married|together|closer|kindness|fell into|easy rhythm|leaned on/.test(txt);
-    if(neg)reinterp=lp([` As for that business back in ${when} — ${o.first} remembers it differently, and not in ${p.first}'s favor.`,` ${o.first} still replays ${when}, and lands somewhere other than where ${p.first} does.`]);
-    else if(pos)reinterp=lp([` ${o.first} holds onto ${when} like it meant more than ${p.first} ever said aloud.`,` To ${o.first}, what happened in ${when} is a warmer memory than ${p.first} lets on.`]);
-    else reinterp=` ${o.first} was there for ${when}, and tells it with a few details ${p.first} leaves out.`;}
-  return `<div style="margin-bottom:6px"><b>Through ${esc(o.first)}'s eyes.</b> ${esc(view+reinterp)}</div>`;
+  const order=cand.map(c=>[c,rr()]).sort((x,y)=>x[1]-y[1]).map(x=>x[0]),blocks=[],used=new Set();
+  for(const [o,role] of order){if(blocks.length>=2||used.has(o.id))continue;used.add(o.id);
+    const rel=relQ(o,p)||relQ(p,o)||{a:0};let view;
+    if(role==='partner')view=lp([`${o.first} knows ${p.first} better than anyone — the moods, the tells, the good most people miss.`,`${o.first} worries about ${p.first} more than ${p.first} realizes.`,`After all these years, ${o.first} can read ${p.first} across a room.`]);
+    else if(role==='rival'||rel.a<0)view=lp([`${o.first} can't stand the way ${p.first} carries themselves.`,`To ${o.first}, ${p.first} is mostly talk — and a grudge that won't quit.`,`${o.first} keeps a quiet tally of everything ${p.first} has done.`]);
+    else if(role==='admirer')view=lp([`${o.first} lights up a little whenever ${p.first} is in the room, and hates that it shows.`,`${o.first} has rehearsed what they'd say to ${p.first} a dozen times.`]);
+    else if(role==='child')view=lp([`${o.first} is still working out whether to be like ${p.first} or nothing like them.`,`To ${o.first}, ${p.first} is just... home, for better or worse.`]);
+    else if(role==='parent')view=lp([`${o.first} still sees the child in ${p.first}, and always will.`,`${o.first} is proud of ${p.first}, though it doesn't always come out right.`]);
+    else view=lp([`${o.first} thinks ${p.first} is good people, mostly.`,`${o.first} would have ${p.first}'s back in a pinch, and has.`,`${o.first} finds ${p.first} easier to be around than most.`]);
+    let reinterp='';const shared=(p.life||[]).filter(e=>e&&e.t&&e.d!=null&&e.t.indexOf('@'+o.id)>=0).sort((a,b)=>b.d-a.d)[0];
+    if(shared){const txt=shared.t.toLowerCase(),when=dstr(shared.d),neg=/fight|fell out|falling-out|argu|grudge|cold|couldn't take back|came off worse|rival|brawl/.test(txt),pos=/married|together|closer|kindness|fell into|easy rhythm|leaned on/.test(txt);
+      if(neg)reinterp=lp([` As for that business back in ${when} — ${o.first} remembers it differently, and not in ${p.first}'s favor.`,` ${o.first} still replays ${when}, and lands somewhere other than where ${p.first} does.`]);
+      else if(pos)reinterp=lp([` ${o.first} holds onto ${when} like it meant more than ${p.first} ever said aloud.`,` To ${o.first}, what happened in ${when} is a warmer memory than ${p.first} lets on.`]);
+      else reinterp=` ${o.first} was there for ${when}, and tells it with a few details ${p.first} leaves out.`;}
+    blocks.push(`<div style="margin-bottom:6px"><b>Through ${link(o.id)}'s eyes.</b> ${esc(view+reinterp)}</div>`);}
+  return blocks.join('');
 }
 function focusNarrative(p){
   if(!isLive(p))return '';
   const bucket=Math.floor(Date.now()/5000);if(p._fnB===bucket&&p._fn)return p._fn;
   const R=strongRels(p);
-  const C=buildThoughts(p).slice().sort((x,y)=>y[0]-x[0]),seen=new Set(),th=[];for(const c of C){if(seen.has(c[1]))continue;seen.add(c[1]);th.push(c[1]);if(th.length>=3)break}
+  const Craw=buildThoughts(p),seen=new Set(),pool=[];for(const c of Craw){if(c[1]&&!seen.has(c[1])){seen.add(c[1]);pool.push(c)}}
+  const _mr=mb(xmur3('mind|'+p.id+'|'+Math.floor(day()))()),th=[];while(th.length<3&&pool.length){let tot=0;for(const c of pool)tot+=c[0];let k=_mr()*tot,idx=0;for(let i=0;i<pool.length;i++){if(k<pool[i][0]){idx=i;break}k-=pool[i][0]}th.push(pool.splice(idx,1)[0][1])}  // day-seeded weighted sample → their thoughts shift day to day
   const picks=[];const addR=pair=>{if(pair&&pair[0]&&!picks.some(x=>x.q.id===pair[0].id))picks.push({q:pair[0],r:pair[1]})};
   if(R.sp)addR([R.sp,relQ(p,R.sp)]);addR(R.pal);addR(R.foe);addR(R.crush);
   const relTxt=picks.slice(0,3).map(x=>relSentence(p,x.q,x.r));
