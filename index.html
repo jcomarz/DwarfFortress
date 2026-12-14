@@ -176,7 +176,7 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <div class="bar" id="speeds"></div>
 <div class="bar" id="timebar" hidden></div>
 <div class="hint" id="maphint">Tap a city to open it.</div>
-<div id="repbar" hidden><div class="hint" id="repcap" style="color:var(--ink)"></div><div class="bar" style="margin-top:4px"><button id="repAgain">↻ Replay</button><button id="repClose">Close</button></div></div>
+<div id="repbar" hidden><div class="hint" id="repcap" style="color:var(--ink)"></div><div class="bar" style="margin-top:4px"><button id="repAgain">↻ Replay</button><button id="repCas" style="display:none">⚔ See casualties</button><button id="repRipple" style="display:none">✦ Ripple effect</button><button id="repClose">Close</button></div></div>
 </div>
 <div>
 <div class="tabs"><button data-t="log" class="on">Chronicle</button><button data-t="rep">Replays</button><button data-t="nat">Cities</button><button data-t="ppl">People</button><button data-t="req">Requests</button><button data-t="add">Add</button><button data-t="set">⚙</button></div>
@@ -2409,16 +2409,29 @@ function drawBigReplay(now){
   cx.restore();
   cx.fillStyle='#2a2730';cx.fillRect(0,PH-3,PW,3);cx.fillStyle='#f0a838';cx.fillRect(0,PH-3,PW*t,3);
 }
+function warForEvent(e){ // map a chronicled battle to its war record, if that war took lives
+  if(!e||!e.cc||e.cc.length<2)return null;
+  const a=e.cc[0],b=e.cc[1],r=G.nrel[nk(a,b)];
+  if(r&&r.war&&(r.war.fallen||[]).length)return {active:true,key:nk(a,b)};
+  const wl=G.warlog||[];let best=-1,bestScore=-1;
+  for(let i=0;i<wl.length;i++){const w=wl[i];if(!((w.a===a&&w.b===b)||(w.a===b&&w.b===a)))continue;if(!(w.fallen||[]).length)continue;
+    const span=(e.d!=null&&e.d>=w.since-5&&e.d<=w.end+5)?2:1;if(span>bestScore||(span===bestScore&&i>best)){bestScore=span;best=i}}
+  return best>=0?{log:best}:null;
+}
 function replayEvent(e){
   const cast=(e.cast||[]).map(id=>P(id)).filter(Boolean),cities=(e.cc||[]).map(id=>NA(id)).filter(Boolean);
   const stage=(e.k==='battle'||e.k==='cup')?'world':'city';
   const city=stage==='city'?((e.k==='disaster')?NA((e.cc||[])[0]):(cities[0]||(cast[0]&&NA(cast[0].n))||null)):null;
   replayState={e,cast,cities,stage,city,loc:stage==='city'?eventLoc(e,cast,city):null,sol:stage==='world'?buildArmies(cities,cast):null,t0:performance.now(),dur:replayDur(e.k)};
+  rCur=e;const war=warForEvent(e),cb=$('#repCas'),rb=$('#repRipple');
+  if(cb)cb.style.display=war?'':'none';if(rb)rb.style.display=war?'none':'';   // deaths → casualties; otherwise → the event's ripple
   rBack=null;$('#repcap').textContent=plainTxt(e.t);$('#repbar').hidden=false;window.scrollTo({top:0,behavior:'smooth'})}
 function replayAgain(){if(replayState){replayState.t0=performance.now();if(replayState.sol)replayState.sol=buildArmies(replayState.cities,replayState.cast)}}
 function closeReplay(){replayState=null;rBack=null;$('#repbar').hidden=true;size();G.dirty=true}
 if($('#repClose'))$('#repClose').onclick=closeReplay;
 if($('#repAgain'))$('#repAgain').onclick=replayAgain;
+if($('#repCas'))$('#repCas').onclick=()=>{const w=warForEvent(rCur);if(w){if(w.active)warSheetActive(w.key);else warSheetLog(w.log)}};
+if($('#repRipple'))$('#repRipple').onclick=()=>{if(rCur)openRipple(rCur)};
 function renderLog(){
   const v=G.view&&NA(G.view);let mode=chron==='auto'?(v?'nat':'world'):chron;if(mode==='nat'&&!v)mode='world';
   const sp=sel&&typeof sel==='number'&&P(sel);if(mode==='who'&&!sp)mode='world';
