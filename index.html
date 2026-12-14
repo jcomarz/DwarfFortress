@@ -2079,7 +2079,7 @@ function anniversaries(){
 
 /* ---------- render ---------- */
 const $=s=>document.querySelector(s),cv=$('#cv'),cx=cv.getContext('2d');
-let cell=12,off=null,offKey='',sel=null,pin=null,speed=2,acc=0,last=performance.now(),showDead=false,chron='auto',colorBy='mood',sheetKind=null,favOnly=false,delArm=null;
+let cell=12,off=null,offKey='',sel=null,pin=null,speed=2,acc=0,last=performance.now(),showDead=false,chron='auto',colorBy='mood',sheetKind=null,favOnly=false,delArm=null,_actHour=-1;
 let NOW=0,lastAmbient=0,lastWander=0;const TRIPS=[],BATTLES=[];
 function tripAdd(fx,fy,tx,ty,hue,kind){if(G._bulk)return;TRIPS.push({ax:fx,ay:fy,bx:tx,by:ty,hue:hue==null?265:hue,kind:kind||'move',born:NOW,dur:kind==='wander'?5200:kind==='trek'?6000:4200});if(TRIPS.length>60)TRIPS.splice(0,TRIPS.length-60)}
 function battleAdd(ax,ay,bx,by,h1,h2){if(G._bulk)return;const mx=(ax+bx)/2,my=(ay+by)/2;BATTLES.push({x:mx,y:my,ax,ay,bx,by,h1,h2,born:NOW,dur:3600});if(BATTLES.length>24)BATTLES.splice(0,BATTLES.length-24)}
@@ -2101,7 +2101,13 @@ function renderLocal(n,frac,now){
   N=n;if(n.mapDirty||offKey!=='n'+n.id){drawOff(n.map,COL,'n'+n.id);n.mapDirty=false}
   cx.clearRect(0,0,cv.width,cv.height);cx.drawImage(off,0,0,W*cell,H*cell);
   const h=G.tick%24,dark=h>=21||h<5?.45:h>=19||h<7?.22:0;
-  if(dark){cx.fillStyle=`rgba(5,6,25,${dark})`;cx.fillRect(0,0,W*cell,H*cell);cx.fillStyle='rgba(255,210,120,.85)';for(const [x,y] of n.lights){if(((x*7+y*13+day())%5)>1)cx.fillRect(x*cell+cell*.35,y*cell+cell*.35,cell*.3,cell*.3)}}
+  if(dark){cx.fillStyle=`rgba(5,6,25,${dark})`;cx.fillRect(0,0,W*cell,H*cell);
+    // lights follow real occupancy — a building glows only when someone's actually there, brighter the busier it is
+    const occ={};for(const p of here()){if(p.status!=='here')continue;const t=(p.phase==='eve'&&p.out)?(n.P.spots['&']||[])[p.vt%((n.P.spots['&']||[1]).length)]:n.homes[p.home];
+      if(t){const ch=n.map[t[1]]&&n.map[t[1]][t[0]];if(ch&&'▓⌂▒$&♪✚¶'.includes(ch)){const k=t[0]+'|'+t[1];occ[k]=(occ[k]||0)+1}}}
+    for(const k in occ){const c2=occ[k],i=k.indexOf('|'),x=+k.slice(0,i),y=+k.slice(i+1),s=cell*(.3+Math.min(.18,c2*.025));
+      cx.globalAlpha=Math.min(1,.5+c2*.13);cx.fillStyle='rgba(255,210,120,.92)';cx.fillRect(x*cell+cell/2-s/2,y*cell+cell/2-s/2,s,s)}
+    cx.globalAlpha=1;}
   cx.font=`600 ${Math.floor(cell*1.05)}px "IBM Plex Mono",monospace`;cx.textAlign='center';cx.textBaseline='middle';
   const f=speed>40?1:frac,ppl=here(),many=ppl.length>400;
   for(const p of ppl){
@@ -2400,6 +2406,7 @@ function treeHTML(p){
 }
 let legOpen=new Set((typeof matchMedia!=='undefined'&&matchMedia('(min-width:900px)').matches)?['temperament','career','family','skills','bonds','owns','aftermath','life']:['temperament','career','aftermath']);
 function secHTML(k,t,body){return `<div class="sh" data-sec="${k}">${legOpen.has(k)?'\u25be':'\u25b8'} ${t}</div>${legOpen.has(k)?'<div class="secb">'+body+'</div>':''}`}
+function liveActHTML(p){const comp=companionsNow(p);return `${focusNarrative(p)}${comp.length?`<div class="hint" style="margin-top:5px">With ${comp.map(q=>link(q.id)).join(', ')} · lives ${esc(neighborhood(p))}</div>`:`<div class="hint" style="margin-top:5px">Lives ${esc(neighborhood(p))}</div>`}`}
 function legend(id){
   const p=P(id);if(!p)return;sel=id;
   const a=ageOf(p),c=C(p.clan),n=NA(p.n),tw=Object.entries(p.t||{}).filter(([,v])=>Math.abs(v)>.35).map(([k,v])=>TRAITS[k][v>0?0:1]);
@@ -2415,7 +2422,7 @@ function legend(id){
   ${!vwOn&&isLive(p)?`<div class="bar"><input type="text" id="renFirst" value="${esc(p.first)}" style="flex:1;min-width:90px" placeholder="First"><input type="text" id="renLast" value="${esc(p.last)}" style="flex:1;min-width:90px" placeholder="Last"><button id="renGo">Rename</button></div>`:''}
   ${p.beast?`<div class="box" style="border-left:3px solid var(--arc)"><b>Transformed.</b> Currently living as a ${esc(p.beast.kind)}${p.beast.by&&P(p.beast.by)?` — ${p.beast.until?'a prank':'a curse'} by ${link(p.beast.by)}`:''}.${p.beast.until?` Should wear off around ${esc(dstr(p.beast.until))}.`:' No one has managed to turn them back.'}</div>`:''}
   ${p.status==='refugee'?`<div class="box" style="border-left:3px solid var(--bad)"><b>Refugee.</b> Fled ${(()=>{const f=NA(p.refFrom);return f?fmt(nn(f.id)):'a fallen city'})()} and is seeking a new home${p.refugee&&p.refugee.tries?` — turned away ${p.refugee.tries} time${p.refugee.tries===1?'':'s'} so far`:''}.</div>`:''}
-  ${p.status==='here'?(()=>{const comp=companionsNow(p);return `<div class="box">${focusNarrative(p)}${comp.length?`<div class="hint" style="margin-top:5px">With ${comp.map(q=>link(q.id)).join(', ')} · lives ${esc(neighborhood(p))}</div>`:`<div class="hint" style="margin-top:5px">Lives ${esc(neighborhood(p))}</div>`}</div>`})():''}
+  ${p.status==='here'?`<div class="box" id="liveAct">${liveActHTML(p)}</div>`:''}
   ${p.arrAt?`<div class="hint">Spawned ${esc(new Date(p.arrAt).toLocaleString())}${p.src?' · '+esc(p.src):''}</div>`:''}
   <label for="pnote" style="margin:8px 0 3px">Your note</label><textarea id="pnote" placeholder="A private note about this character…">${esc(p.note||'')}</textarea>
   ${p.status==='here'?`<div class="meter" style="margin-top:8px"><span style="width:44px">Mood</span><i><span style="left:${p.mood<0?50+Math.max(-50,p.mood/2):50}%;width:${Math.min(50,Math.abs(p.mood)/2)}%;background:${p.mood<0?'var(--bad)':'var(--good)'}"></span></i>${p.mood>40?'happy':p.mood>0?'okay':p.mood>-40?'struggling':'miserable'}</div>`:''}
@@ -3280,6 +3287,7 @@ function frame(now){
     $('#vname').innerHTML=v?`<span style="color:${ncol(v)}">${v.sigil} ${esc(v.name)}</span>`:'The world';
     $('#date').textContent=`${dstr(day())} · ${String(h).padStart(2,'0')}:00 · `+(v?`${v.mem.length} people`:`${nations().filter(alive).length} cities`)+` · ${G.era.name}`;
     const r=v&&v.ruler&&G.people[v.ruler];$('#rule').textContent=v?(r?`Mayor ${r.first} ${r.last}${v.law?' · '+v.law.txt:''}`:'No mayor')+(cityStatus(v)?' · '+cityStatus(v):''):`The age: ${eraDesc()}`;
+    if(sheetKind&&sheetKind[0]==='p'&&h!==_actHour){_actHour=h;const _p=P(sheetKind[1]);if(_p&&_p.status==='here'){_p._fnB=-1;const _el=$('#liveAct');if(_el)_el.innerHTML=liveActHTML(_p)}}  // keep the open card's activity in step with the clock
     if(replayMode){const lbl=$('#rpLbl');if(lbl){const live=G.ids.reduce((s,id)=>{const p=G.people[id];return s+(p&&isLive(p)?1:0)},0);lbl.textContent=`Year ${Math.floor(day()/YD)+1} · ${live} alive${G.tick>=replayTip?' · caught up to now':''}`;}const sl=$('#rpSlider');if(sl&&document.activeElement!==sl){const ni=replayNearIdx();if(+sl.value!==ni)sl.value=ni;}}
     if(G.dirty){G.dirty=false;if(!$('#p-log').hidden)renderLog();if(!$('#p-rep').hidden)renderReplays();if(!$('#p-nat').hidden)renderNations();if(!$('#p-add').hidden){renderRecent();renderFallen();renderTriggers()}
       if($('#sheet').style.display==='flex'&&sheetKind&&speed&&speed<40&&$('#card').scrollTop<20&&sheetKind[0]==='p'&&(document.activeElement||{}).id!=='pnote')legend(sheetKind[1])}}
