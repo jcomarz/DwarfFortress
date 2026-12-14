@@ -2849,6 +2849,47 @@ function influenceLine(p){const n=NA(p.n),bits=[];
   bits.push(p.fame>60?'a household name':p.fame>30?'widely known':bonds>=6?'well-connected':bonds>=2?'part of the fabric of the city':'quietly getting on with life');
   return bits.join(', ');
 }
+function antRng(p){return mb(xmur3('ant:'+p.id+':'+Math.floor(day()))())}
+function joinList(a){return a.length>1?a.slice(0,-1).join(', ')+' and '+a[a.length-1]:(a[0]||'')}
+function anticipations(p){
+  const n=NA(p.n),R=strongRels(p),A=p.arc,up=[],dread=[],rr=antRng(p),lp=a=>a[(rr()*a.length)|0];
+  if(A){
+    if(A.k==='romance'&&A.with){const w=P(A.with);if(w&&isLive(w))up.push(lp([`seeing ${w.first} again`,`the next time ${w.first} is around`,`where things go with ${w.first}`]))}
+    if(A.k==='rivalry'&&A.with){const w=P(A.with);if(w&&isLive(w))dread.push(lp([`the next run-in with ${w.first}`,`${w.first} turning up where they are`,`how far the thing with ${w.first} goes`]))}
+    if(A.k==='ambition')up.push(lp([A.goal,`finally getting somewhere with ${A.goal}`]));
+    if(A.k==='craft')up.push(lp([`getting further with ${A.goal}`,`the next chance to work on ${A.goal}`]));
+    if(A.k==='wander')up.push(lp([`getting out of ${n?n.name:'town'} for a while`,`the open road`]));
+    if(A.k==='struggle')dread.push(lp([`things getting worse before they get better`,`someone seeing how bad it's gotten`]));
+    if(A.k==='family')up.push(lp([`a quiet night in with the family`,`things settling at home`]));
+  }
+  if(R.crush&&!up.join(' ').includes(R.crush[0].first))up.push(`working up the nerve with ${R.crush[0].first}`);
+  if(R.foe&&!dread.join(' ').includes(R.foe[0].first))dread.push(lp([`crossing paths with ${R.foe[0].first}`,`${R.foe[0].first} running their mouth`]));
+  for(const id of (p.children||[])){const c=P(id);if(c&&isLive(c)){const a=ageOf(c);if(a>=15&&a<=20){up.push(`watching ${c.first} find their feet`);break}if(a<=3){dread.push(`another sleepless night with ${c.first}`);break}}}
+  if(p.body&&(p.body.ailments||[]).some(x=>x.chronic&&x.sev>=2))dread.push(lp([`a bad flare-up at the wrong moment`,`the ache biting worse in the cold`]));
+  const season=['the spring','the long summer','the turn of autumn','the deep of winter'][Math.floor((((day()%(4*SD))+4*SD)%(4*SD))/SD)];
+  if(up.length<2)up.push(lp([`a proper day off`,`${season} finally arriving`,`payday`,`a good meal and an early night`,`hearing back about something`,`a letter that might come`]));
+  if(dread.length<1)dread.push(lp([`the rent coming due`,`a conversation they keep putting off`,`the week ahead`,`growing old`,`${season} dragging on`]));
+  return {up:up.slice(0,2),dread:dread.slice(0,2)};
+}
+function otherEyes(p){
+  const R=strongRels(p),rr=antRng(p),lp=a=>a[(rr()*a.length)|0],cand=[];
+  if(R.sp)cand.push([R.sp,'partner']);if(R.pal&&R.pal[0])cand.push([R.pal[0],'friend']);if(R.foe&&R.foe[0])cand.push([R.foe[0],'rival']);if(R.crush&&R.crush[0])cand.push([R.crush[0],'admirer']);
+  for(const id of (p.children||[])){const c=P(id);if(c&&isLive(c)&&ageOf(c)>=10){cand.push([c,'child']);break}}
+  if(!cand.length)return '';
+  const [o,role]=cand[(rr()*cand.length)|0],rel=relQ(o,p)||relQ(p,o)||{a:0};
+  let view;
+  if(role==='partner')view=lp([`${o.first} knows ${p.first} better than anyone — the moods, the tells, the good in them most people miss.`,`${o.first} worries about ${p.first} more than ${p.first} realizes.`,`After all these years, ${o.first} can read ${p.first} across a room.`]);
+  else if(role==='rival'||rel.a<0)view=lp([`${o.first} can't stand the way ${p.first} carries themselves.`,`To ${o.first}, ${p.first} is mostly talk — and a grudge that won't quit.`,`${o.first} keeps a quiet tally of everything ${p.first} has done.`]);
+  else if(role==='admirer')view=lp([`${o.first} lights up a little whenever ${p.first} is in the room, and hates that it shows.`,`${o.first} has rehearsed what they'd say to ${p.first} a dozen times.`]);
+  else if(role==='child')view=lp([`${o.first} is still working out whether to be like ${p.first} or nothing like them.`,`To ${o.first}, ${p.first} is just... home, for better or worse.`]);
+  else view=lp([`${o.first} thinks ${p.first} is good people, mostly.`,`${o.first} would have ${p.first}'s back in a pinch, and has.`,`${o.first} finds ${p.first} easier to be around than most.`]);
+  let reinterp='';const shared=(p.life||[]).filter(e=>e&&e.t&&e.d!=null&&e.t.indexOf('@'+o.id)>=0).sort((a,b)=>b.d-a.d)[0];
+  if(shared){const txt=shared.t.toLowerCase(),when=dstr(shared.d),neg=/fight|fell out|falling-out|argu|grudge|cold|couldn't take back|came off worse|rival|brawl/.test(txt),pos=/married|together|closer|kindness|fell into|easy rhythm|leaned on/.test(txt);
+    if(neg)reinterp=lp([` As for that business back in ${when} — ${o.first} remembers it differently, and not in ${p.first}'s favor.`,` ${o.first} still replays ${when}, and lands somewhere other than where ${p.first} does.`]);
+    else if(pos)reinterp=lp([` ${o.first} holds onto ${when} like it meant more than ${p.first} ever said aloud.`,` To ${o.first}, what happened in ${when} is a warmer memory than ${p.first} lets on.`]);
+    else reinterp=` ${o.first} was there for ${when}, and tells it with a few details ${p.first} leaves out.`;}
+  return `<div style="margin-bottom:6px"><b>Through ${esc(o.first)}'s eyes.</b> ${esc(view+reinterp)}</div>`;
+}
 function focusNarrative(p){
   if(!isLive(p))return '';
   const bucket=Math.floor(Date.now()/5000);if(p._fnB===bucket&&p._fn)return p._fn;
@@ -2861,6 +2902,9 @@ function focusNarrative(p){
   const parts=[`<div style="margin-bottom:6px"><b>Right now.</b> ${esc(sceneLine(p)||'Going about their day')}.</div>`];
   if(th.length)parts.push(`<div style="margin-bottom:6px"><b>On their mind.</b> <span style="font-style:italic;color:var(--dim)">${th.map(t=>'“'+esc(t)+'”').join(' ')}</span></div>`);
   if(relTxt.length)parts.push(`<div style="margin-bottom:6px"><b>In their orbit.</b> ${relTxt.map(esc).join(' ')}</div>`);
+  const ant=anticipations(p);const aheadBits=[];if(ant.up.length)aheadBits.push(`Looking forward to ${esc(joinList(ant.up))}`);if(ant.dread.length)aheadBits.push(`not looking forward to ${esc(joinList(ant.dread))}`);
+  if(aheadBits.length)parts.push(`<div style="margin-bottom:6px"><b>Looking ahead.</b> ${aheadBits.join('; ')}.</div>`);
+  const eyes=otherEyes(p);if(eyes)parts.push(eyes);
   parts.push(`<div style="margin-bottom:6px"><b>Ambitions.</b> ${amb.map(esc).join(' ')}</div>`);
   parts.push(`<div class="hint"><b>Their mark.</b> In ${esc(n?n.name:'the city')}, they are ${esc(influenceLine(p))}.</div>`);
   const out=parts.join('');p._fnB=bucket;p._fn=out;return out;
