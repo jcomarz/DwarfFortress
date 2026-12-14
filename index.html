@@ -830,14 +830,19 @@ function neighborhood(p){const n=NA(p.n),hh=n.homes[p.home]||n.P.c,hx=hh[0],hy=h
   if(Math.hypot(hx-c[0],hy-c[1])<8)return 'right downtown';
   return 'out toward the edge of town';
 }
+function spread(base,p){ // a stable per-person spot clustered around a building, so a popular place shows a crowd, not one stacked glyph
+  if(!base)return base;const b=mb(xmur3(p.id+'@'+base[0]+','+base[1])()),r=1+Math.floor(b()*2.4);
+  const a=adjustWalk(N.map,cl(base[0]+Math.round((b()*2-1)*r),0,W-1),cl(base[1]+Math.round((b()*2-1)*r),0,H-1));
+  return a||base;
+}
 function goal(p,phase){
   const near=([x,y],r=1)=>[cl(x+ri(-r,r),0,W-1),cl(y+ri(-r,r),0,H-1)];
   const home=N.homes[p.home]||N.P.c;
   if(phase==='home'||p.hurt>0||p.ws==='home')return home;
-  if(phase==='eve'){if(!p.out)return home;const v=N.P.spots['&'];return v[p.vt%v.length]||home}
+  if(phase==='eve'){if(!p.out)return home;const v=N.P.spots['&'];return spread(v[p.vt%v.length]||home,p)}
   if(p.role){const b=N.bld.find(b=>BT[b.type].role===p.role);if(b)return near([b.x,b.y])}
   if(N.proj&&N.proj.lead===p.id)return near(N.proj.at);
-  const s=wspots(p.ws);return s[p.wk%s.length]||home;
+  const s=wspots(p.ws);return spread(s[p.wk%s.length]||home,p);
 }
 function eachCity(f){for(const id of G.nids){const n=NA(id);if(n.empty)continue;N=n;if(!n.mem.length){n.empty=true;log(`The last light in ${nn(n)} went out. The city was abandoned.`,{w:1});continue}f()}N=null}
 function step(){
@@ -990,7 +995,10 @@ function newDay(){
     p.hurt=Math.max(0,p.hurt-(role('chief healer')?2:1));if(p.hex)p.hex--;
     const outB=(law('feast')?.15:0)-(law('quiet')?.15:0)+(ctag(p,'feast')?.05:0);
     p.out=p.out||N.flags.fest===d||chance(cl(.2+.35*(p.t.sociability+1)+p.mood/300+outB,.05,.95));
-    if(p.out){const v=N.P.spots['&'];p.vt=chance(.75)?p.ven:Math.floor(rnd()*v.length)}
+    if(p.out){const v=N.P.spots['&'];p.vt=chance(.75)?p.ven:Math.floor(rnd()*v.length);
+      // pairings and grudges show in where people go
+      if(p.arc&&p.arc.k==='romance'&&p.arc.with){const w=G.people[p.arc.with];if(w&&w.status==='here'){w.out=true;if(w.vt==null)w.vt=p.vt;p.vt=w.vt}}
+      else if(p.arc&&p.arc.k==='rivalry'&&p.arc.with&&chance(.45)){const w=G.people[p.arc.with];if(w&&w.status==='here'&&w.out&&w.vt!=null)p.vt=w.vt}}
     if((d-p.born)%YD===0){const a=ageOf(p);
       if(a===5||a===11||a===18||a===70)assignJob(p,true);
       else if(a>18&&a<75)careerTick(p);
@@ -999,6 +1007,8 @@ function newDay(){
     if(p.beast){if(p.beast.until&&d>=p.beast.until){const k=p.beast.kind;delete p.beast;p.mood+=6;log(`${nm(p)} turned back into themselves, after a day or two as a ${k}.`,{m:1})}
       else if(!p.beast.until&&d-p.beast.since>2*YD){const k=p.beast.kind;log(`${nm(p)}, still a ${k} after all this time, was last seen slipping into the woods.`,{w:1});p.status='gone';p.endDay=d;p.cause=`was lost to a transformation, never turned back from a ${k}`;remMem(p);detach(p)}}
   }
+  // couples go out together — pairings read in the crowd
+  for(const p of here())if(p.out&&p.spouse){const s=G.people[p.spouse];if(s&&s.status==='here'){s.out=true;const lo=s.id<p.id?s:p,hi=s.id<p.id?p:s;if(lo.vt==null)lo.vt=hi.vt;hi.vt=lo.vt}}
   venueTick();
 }
 function work(){
