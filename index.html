@@ -1087,7 +1087,7 @@ function interact(a,b,ctx){
   else r.a+=(rnd()-.45)*2;
   r.a=cl(r.a,-100,100);
   if(before<40&&r.a>=40&&!r.f)r.f=1;
-  if(before<80&&r.a>=80&&!r.bf){r.bf=1;log(`${nm(a)} and ${nm(b)} became best friends.`,{m:1})}
+  if(before<80&&r.a>=80&&!r.bf){r.bf=1;const how=a.like===b.like?`over a shared love of ${a.like}`:pick([`after years of crossing paths`,`slowly, the way the best ones do`,`after one stood by the other through a rough patch`,`once they realized how alike they were`]);log(`${nm(a)} and ${nm(b)} became best friends, ${how}.`,{m:1,cast:[a.id,b.id],k:'bond'});pushMem(a,b.id,'bond','warm');pushMem(b,a.id,'bond','warm')}
   if(r.f&&r.a<0){r.f=0;r.bf=0}
   if(before>-40&&r.a<=-40&&!r.riv){r.riv=1;log(`${nm(a)} and ${nm(b)} became rivals.`,{m:1})}
   if(before>-75&&r.a<=-75&&!r.en){r.en=1;log(`${nm(a)} and ${nm(b)} became sworn enemies.`,{m:1});if(a.clan!==b.clan)shiftClans(a.clan,b.clan,-.05)}
@@ -1212,6 +1212,7 @@ function die(p,cause){
       // an ordinary passing — only those who truly knew them feel it, and gently
       for(const c of af.close.slice(0,8)){const q=G.people[c.id];if(q)q.mood=cl(q.mood+(c.delta<0?Math.max(c.delta,-6):Math.min(c.delta,3)),-100,100)}
     }
+    if(!p.fav){const bf=af.close.find(c=>c.delta<=-15&&G.people[c.id]&&isLive(G.people[c.id]));if(bf){const q=G.people[bf.id];log(pick([`${nm(q)} lost ${nm(p)}, ${pron(q).p} closest friend, and grieved hard.`,`${nm(q)} took ${nm(p)}'s death badly — a best friend is not so easily replaced.`,`A part of ${nm(q)} went quiet when ${nm(p)} died.`]),{m:1,cast:[q.id,p.id],k:'grief'});q.mood=cl(q.mood-8,-100,100)}}
     if(p.fav)favDeathThreads(p,af);
   }
   detach(p);
@@ -1453,7 +1454,7 @@ function seasonEvent(s){
   const makers=all.filter(p=>['craft','tech','commerce'].includes(p.ws)).length,sci=all.filter(p=>p.career&&(p.career.k==='science'||p.career.k==='academia')).length;
   N.materials=Math.min(60,N.materials+Math.round((2+makers/6)*(.4+G.world.rich)*(force('scarcity')?.6:1)));
   N.research+=sci*.6+(role('curator')?1:0)+all.filter(p=>p.gift).length*.1;
-  if(N.tech<6&&N.research>=28+N.tech*22){N.research=0;N.tech++;for(const p of all)p.mood+=6;log(`${nn(N)} had a breakthrough — its technology advanced to level ${N.tech}${N.tech===3?', now the stuff of flying cars and wonders':''}.`,{w:1})}else if(N.research>400)N.research=400;
+  if(N.tech<6&&N.research>=28+N.tech*22){N.research=0;N.tech++;for(const p of all)p.mood+=6;log(`${nn(N)} had a breakthrough — its technology advanced to level ${N.tech}${N.tech===3?', now the stuff of flying cars and wonders':''}.`,{w:1,k:'tech'})}else if(N.research>400)N.research=400;
   N.wealth+=Math.round(all.filter(p=>p.ws==='commerce'||p.ws==='tech').length/40*(.5+G.era.econ))-(law('alone')?1:0)+(law('tithe')?1:0);
   if(chance(.1+(force('frontier')?.12:0))&&all.length<60)newWanderer();
   if(chance(.07*(.5+G.era.arcana)))threat();
@@ -1801,7 +1802,7 @@ function worldSeason(){
     if(near&&Math.abs(a.materials-b.materials)>16){const rich=a.materials>=b.materials?a:b,poor=rich===a?b:a;
       if(r.v>0){const amt=Math.round((rich.materials-poor.materials)/6);rich.materials-=amt;poor.materials+=amt;r.v+=.02;if(chance(.07))log(`${nn(rich)} shipped surplus materials to ${nn(poor)} across the border.`,{w:1})}
       else if(r.v<-.3&&chance(.18)){const amt=Math.min(rich.materials,ri(3,9));rich.materials-=amt;poor.materials+=amt;r.v-=.1;log(`${nn(poor)}, short on materials, raided a supply convoy of ${nn(rich)}.`,{w:1})}}
-    if(r.pact){a.research+=1;b.research+=1;if(chance(.05))log(`Researchers of ${nn(a)} and ${nn(b)} published together.`,{w:1})}
+    if(r.pact){a.research+=1;b.research+=1;if(chance(.05))log(`Researchers of ${nn(a)} and ${nn(b)} published together.`,{w:1,k:'tech'})}
     if(!r.pact&&near&&r.v>.6&&chance(.15)){r.pact=1;log(`${nn(a)} and ${nn(b)} became sister cities${ra&&rb?`, signed by mayors ${nm(ra)} and ${nm(rb)}`:''}.`,{w:1})}
     if(r.pact&&r.v<.1){r.pact=0;log(`${nn(a)} and ${nn(b)} quietly dropped their sister-city agreement.`,{w:1})}
     if(near&&chance(.04)){r.v-=.14;log(`${nn(a)} and ${nn(b)} traded insults over ${pick(['a poached tech company','water rights to the river','a stolen football mascot','a disputed ley line under the border','who invented the city sandwich'])}.`,{w:1})}
@@ -3107,13 +3108,18 @@ function openRipple(e){
   const who=(people.length||cnames.length)?`<div class="hint" style="margin:8px 0">Following ${[...people.map(p=>link(p.id)),...cnames.map(n=>ncolLink(n))].join(', ')} and those closest to them</div>`:'';
   // the wider thread around the moment — the lead-up, the immediate fallout, then the years after
   const fresh=x=>!shownKeys.has(x.d+'|'+x.t);
-  const before=thread.filter(x=>x.d<e.d&&fresh(x)),sameDay=thread.filter(x=>x.d===e.d),later=thread.filter(x=>x.d>e.d&&fresh(x)),tl=s=>s.map(e2=>`<div class="ent"><b>${dstr(e2.d)}</b> ${fmt(e2.t)}</div>`).join('');
-  const leadHTML=before.length?`<h3>What led here</h3>`+tl(before.slice(-24)):'';
+  const tl=s=>s.map(e2=>`<div class="ent"><b>${dstr(e2.d)}</b> ${fmt(e2.t)}</div>`).join('');
+  // the causal chain — earlier events of the very same kind (how this milestone was actually reached), traced over a long horizon since milestones build over decades
+  const road=[];if(e.k){const rb=e.d-30*YD;for(const e2 of G.log){if(e2===e||e2.k!==e.k||e2.d>=e.d||e2.d<rb)continue;if(shares(e2))road.push(e2)}road.sort((a,b)=>a.d-b.d)}
+  const roadSet=new Set(road);
+  const before=thread.filter(x=>x.d<e.d&&fresh(x)&&!roadSet.has(x)),sameDay=thread.filter(x=>x.d===e.d&&!roadSet.has(x)),later=thread.filter(x=>x.d>e.d&&fresh(x)&&!roadSet.has(x));
+  const roadHTML=road.length?`<h3>The road to this</h3>`+tl(road.slice(-16)):'';
+  const leadHTML=before.length?`<h3>What else led here</h3>`+tl(before.slice(-20)):'';
   const nowHTML=sameDay.length?`<h3>Right away</h3>`+tl(sameDay.slice(0,20)):'';
   const flowHTML=later.length?`<h3>As the years passed</h3>`+tl(later.slice(0,40)):'';
-  const grows=(people.length||cnames.length)?`<div class="hint" style="margin-top:10px">This thread is live — reopen it later and “As the years passed” fills in as the world runs.</div>`:'';
-  const nothing=(!spot&&!aftHTML&&!famHTML&&!before.length&&!sameDay.length&&!later.length)?`<div class="hint" style="margin-top:8px">${(people.length||cnames.length)?'Their story is only beginning — nothing else is recorded around this yet.':'This is a moment of atmosphere — it names no one to follow.'}</div>`:'';
-  $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2>Ripple</h2><button id="x">Close</button></div><div class="box" style="margin:8px 0"><b>${dstr(e.d)}</b> ${fmt(e.t)}</div>${who}${spot}${aftHTML}${famHTML}${leadHTML}${nowHTML}${flowHTML}${nothing||grows}`;
+  const grows=(people.length||cnames.length||road.length)?`<div class="hint" style="margin-top:10px">This thread is live — reopen it later and “As the years passed” fills in as the world runs.</div>`:'';
+  const nothing=(!spot&&!aftHTML&&!famHTML&&!road.length&&!before.length&&!sameDay.length&&!later.length)?`<div class="hint" style="margin-top:8px">${(people.length||cnames.length)?'Their story is only beginning — nothing else is recorded around this yet.':'This is a moment of atmosphere — it names no one to follow.'}</div>`:'';
+  $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2>Ripple</h2><button id="x">Close</button></div><div class="box" style="margin:8px 0"><b>${dstr(e.d)}</b> ${fmt(e.t)}</div>${who}${spot}${aftHTML}${famHTML}${roadHTML}${leadHTML}${nowHTML}${flowHTML}${nothing||grows}`;
   openSheet();
 }
 function showPlace(info){sheetKind=null;$('#card').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h2>${esc(info.title)}</h2><button id="x">Close</button></div>${info.body?`<div class="hint" style="margin-top:6px">${esc(info.body)}</div>`:''}${info.ids&&info.ids.length?'<div style="margin-top:6px">'+info.ids.slice(0,8).map(id=>link(id)).join(', ')+'</div>':''}<div class="hint" style="margin-top:10px">Tip: tap <b>Key</b> under the map to see what every symbol means.</div>`;openSheet();}
