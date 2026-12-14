@@ -879,24 +879,67 @@ function healthBeat(p){
   const how=ail.chronic?pick([`took a bad fall and will carry ${ail.name} for it`,`came out of a rough season with ${ail.name}`,`picked up ${ail.name}, and the healers can do little`]):`came down with ${ail.name}`;
   log(`${nm(p)} ${how}.`,{m:1,cast:[p.id]});
 }
+function pickArc(p){
+  // choose a story thread grounded in who they are right now
+  const R=strongRels(p),single=!p.spouse,peers=here().filter(q=>q!==p&&isLive(q)&&ageOf(q)>=18),roll=rnd();
+  if(single&&R&&R.crush&&roll<.82)return{k:'romance',with:R.crush[0].id,stage:0,max:3,since:day()};
+  if(single&&peers.length&&(p.t.sociability||0)>-.2&&roll<.5){const c=pick(peers.filter(q=>!q.spouse&&Math.abs(ageOf(q)-ageOf(p))<16));if(c)return{k:'romance',with:c.id,stage:0,max:3,since:day()}}
+  if(R&&R.foe&&roll<.72)return{k:'rivalry',with:R.foe[0].id,stage:0,max:3,since:day()};
+  if((p.t.ambition||0)>.25&&roll<.7)return{k:'ambition',stage:0,max:3,since:day(),goal:pick(['making rank in their work','being the best in the city at what they do','opening a place of their own','making a name that outlasts them'])};
+  if((p.children||[]).some(id=>{const c=G.people[id];return c&&isLive(c)&&ageOf(c)<18})&&roll<.6)return{k:'family',stage:0,max:3,since:day()};
+  if((p.mood||0)<-15&&roll<.6)return{k:'struggle',stage:0,max:3,since:day()};
+  if((p.t.curiosity||0)>.2&&roll<.5)return{k:'wander',stage:0,max:3,since:day()};
+  return{k:'craft',stage:0,max:3,since:day(),goal:pick(['music','painting','cooking','writing poetry','the arena'])};
+}
+function advanceArc(p){
+  if(!p.arc)return false;const A=p.arc,n=NA(p.n);if(!n)return false;const pr=pron(p);
+  const ven=()=>{const es=(n.estab||[]).filter(v=>!v.shut);return es.length?pick(es).name:pick((n.venues&&n.venues.length)?n.venues:['the bars'])};
+  const w=A.with&&G.people[A.with];
+  if(A.with&&(!w||!isLive(w))){log(`${nm(p)}'s ${A.k==='romance'?'hopes with':'reckoning with'} ${w?nm(w):'someone'} ended when they were suddenly gone.`,{m:1,cast:[p.id]});p.arc=null;return true}
+  const B=(t,c)=>log(t,{m:1,cast:c||[p.id]}),r=w?rel(p,w):null,done=()=>{p.arc=null};A.last=day();
+  if(A.k==='romance'){
+    if(A.stage===0){if(r){r.court=(r.court||0)+1;r.r=Math.min(100,(r.r||0)+10)}p.mood+=2;B(pick([`${nm(p)} has been circling ${nm(w)} for weeks, working up the nerve to say something.`,`${nm(p)} can't stop thinking about ${nm(w)}; everyone but ${nm(w)} seems to see it.`]),[p.id,w.id]);}
+    else if(A.stage===1){if(r)r.r=Math.min(100,(r.r||0)+18);p.mood+=5;w.mood+=4;B(pick([`${nm(p)} and ${nm(w)} finally went out — ${ven()} — and it went better than ${pr.s} dared hope.`,`A first real evening for ${nm(p)} and ${nm(w)} at ${ven()}; they shut the place down talking.`]),[p.id,w.id]);}
+    else{if(r&&(r.r||0)>45&&!w.spouse&&chance(.6)){marry(p,w,false);}else{if(r){r.r=Math.max(0,(r.r||0)-30);r.court=0}p.mood-=12;B(pick([`It came to nothing — ${nm(w)} wanted something ${nm(p)} couldn't give, and they drifted apart.`,`${nm(p)} and ${nm(w)} let it quietly fall apart. Some seasons it just doesn't take.`]),[p.id,w.id]);}done();}
+  } else if(A.k==='rivalry'){
+    if(A.stage===0){if(r)r.a=Math.max(-100,(r.a||0)-12);B(pick([`Whatever stood between ${nm(p)} and ${nm(w)} has curdled into a real grudge.`,`${nm(p)} has started keeping score against ${nm(w)}.`]),[p.id,w.id]);}
+    else if(A.stage===1){if(r)r.a=Math.max(-100,(r.a||0)-15);p.mood-=4;B(pick([`${nm(p)} and ${nm(w)} had it out at ${ven()} — half the street heard it.`,`The cold war between ${nm(p)} and ${nm(w)} boiled over at ${ven()}.`]),[p.id,w.id]);}
+    else{const path=rnd();if(path<.4){if(r){r.a=Math.min(60,(r.a||0)+90);r.en=0}p.mood+=6;B(`Years of bad blood between ${nm(p)} and ${nm(w)} finally ran dry — they let it go.`,[p.id,w.id]);}else if(path<.72){B(`${nm(p)} and ${nm(w)} will never be right again; they simply stopped pretending otherwise.`,[p.id,w.id]);}else{B(`The grudge between ${nm(p)} and ${nm(w)} turned to blows one last time.`,[p.id,w.id]);fight(p,w);}done();}
+  } else if(A.k==='ambition'){
+    if(A.stage===0){B(`${nm(p)} set ${pr.self} a goal and said it out loud for once: ${A.goal}.`);}
+    else if(A.stage===1){p.mood-=3;B(pick([`${nm(p)} has been pouring everything into ${A.goal} — long hours, thin sleep.`,`${nm(p)} let other things slide this season, chasing ${A.goal}.`]));}
+    else{if(((p.t.ambition||0)+rnd())>.7){p.mood+=14;p.fame=(p.fame||0)+8;B(`${nm(p)} did it — ${A.goal} is no longer a dream but a fact.`);if(chance(.4))setTitle(p,pick(['the Relentless','the Risen','the One Who Made It']));}else{p.mood-=12;B(`${nm(p)} fell short of ${A.goal}, and had to make a kind of peace with it.`);}done();}
+  } else if(A.k==='craft'){
+    if(A.stage===0){B(`${nm(p)} threw ${pr.self} into ${A.goal} this season, more seriously than before.`);}
+    else if(A.stage===1){p.mood+=3;B(`${nm(p)} is getting good at ${A.goal}; people are starting to notice.`);}
+    else{if(chance(.6)){p.mood+=10;p.fame=(p.fame||0)+5;B(pick([`${nm(p)} put ${A.goal} in front of a crowd at ${ven()}, and ${nn(n)} took note.`,`${nm(p)}'s ${A.goal} finally clicked — ${nn(n)} knows ${pr.p} name for it now.`]));}else{p.mood-=4;B(`${nm(p)} hit a wall with ${A.goal} and quietly set it aside — for now.`);}done();}
+  } else if(A.k==='family'){
+    const kid=pick((p.children||[]).map(id=>G.people[id]).filter(c=>c&&isLive(c)));
+    if(A.stage===0){B(kid?`${nm(p)} has been pouring into ${nm(kid)} and the others lately — school runs, late talks.`:`${nm(p)} has been trying to be more present at home.`,kid?[p.id,kid.id]:[p.id]);}
+    else if(A.stage===1){p.mood-=3;B(pick([`A rough patch at home wore on ${nm(p)} — money, tempers, closed doors.`,`${nm(p)} and the household hit a hard stretch.`]));}
+    else{if(chance(.65)){p.mood+=8;B(`${nm(p)}'s family came through the hard patch closer than before.`);}else{p.mood-=8;B(`Something in ${nm(p)}'s family didn't mend this time; the distance stayed.`);}done();}
+  } else if(A.k==='struggle'){
+    if(A.stage===0){B(pick([`${nm(p)} has been sliding — too many late nights, too much ${pick(['drink','gambling','spending'])}.`,`Something's off with ${nm(p)}; the edges are fraying.`]));}
+    else if(A.stage===1){p.mood-=6;B(pick([`It's catching up to ${nm(p)}: ${pick(['debts','missed shifts','a bad scare'])}.`,`${nm(p)} burned a bridge ${pr.s} is going to miss.`]));}
+    else{if(chance(.55)){p.mood=cl((p.mood||0)+18,-100,100);B(`${nm(p)} pulled back from the edge — barely, and not alone.`);}else{p.mood-=6;B(`${nm(p)} couldn't stop, and it cost ${pr.o} something that won't come back easily.`);}done();}
+  } else if(A.k==='wander'){
+    if(A.stage===0){B(`${nm(p)} is restless — ${nn(n)} feels small lately.`);}
+    else if(A.stage===1){B(`${nm(p)} took off — a long trip, no fixed day to return.`);}
+    else{if(chance(.6)){p.mood+=8;B(`${nm(p)} came home changed, with stories ${pr.s} doles out slowly.`);}else{B(`${nm(p)} decided to stay away a while longer; ${nn(n)} notices the empty chair.`);}done();}
+  } else {done();return false}
+  if(p.arc)A.stage++;
+  return true;
+}
+function arcLabel(a){if(!a)return'';const w=a.with&&G.people[a.with],wn=w?w.first+' '+(w.last||''):'someone';
+  return {romance:'falling for '+wn,rivalry:'locked in a rivalry with '+wn,ambition:'chasing '+(a.goal||'a goal'),craft:'devoted to '+(a.goal||'a craft'),family:'pouring into family',struggle:'fighting a private battle',wander:'restless, looking past the city'}[a.k]||''}
 function deepLife(p){
-  if(chance(.22)){healthBeat(p);return}
+  if(chance(.16)){healthBeat(p);return}
+  // a persistent story arc is the backbone — advance it at a steady cadence
+  if(!p.arc||p.arc.stage>=p.arc.max)p.arc=pickArc(p);
+  if(p.arc&&(day()-(p.arc.last||0))>=SD-2){if(advanceArc(p))return}
 
-  const circle=[];const sp=p.spouse&&G.people[p.spouse];if(sp&&isLive(sp))circle.push(sp);
-  for(const id of (p.children||[])){const c=G.people[id];if(c&&isLive(c))circle.push(c)}
-  const peers=here().filter(q=>q!==p&&isLive(q)&&q.id!==p.spouse);
   const pr=pron(p),roll=rnd();
-  // 1) a relationship beat — the circle evolves (logged to both lives)
-  if(roll<.4&&(circle.length||peers.length)){
-    const q=(circle.length&&chance(.6))?pick(circle):pick(peers);
-    if(q){const r=rel(p,q);
-      if(chance(cl(.5+r.a/200,.15,.85))){r.a=Math.min(100,r.a+ri(3,8));p.mood+=2;q.mood+=2;
-        log(pick([`${nm(p)} and ${nm(q)} spent a long evening talking, and came away closer.`,`${nm(p)} leaned on ${nm(q)} through a hard week; ${pr.s} won't forget it.`,`${nm(p)} and ${nm(q)} have fallen into an easy rhythm — small jokes, standing plans.`,`${nm(q)} did ${nm(p)} a quiet kindness that meant more than ${pr.s} let on.`]),{m:1,cast:[p.id,q.id]})}
-      else{r.a=Math.max(-100,r.a-ri(4,10));p.mood-=3;q.mood-=2;
-        log(pick([`${nm(p)} and ${nm(q)} had a falling-out that started over something small.`,`A coldness crept in between ${nm(p)} and ${nm(q)} this week.`,`${nm(p)} said something to ${nm(q)} ${pr.s} couldn't quite take back.`]),{m:1,cast:[p.id,q.id]})}
-      return}
-  }
-  // 2) inner life / insight
+  // ambient texture between arc beats — inner life / insight
   if(roll<.65){const theme=pick(['the life they didn\'t choose','whether the work still means anything','a face from years ago','what they owe the people around them','the city changing under them','a fear they can\'t name','what they want the coming years to hold']);
     log(pick([`${nm(p)} has been turning over ${theme}.`,`Lately ${nm(p)} keeps circling back to ${theme}.`,`${nm(p)} admitted to ${pr.self}, if to no one else, a quiet truth about ${theme}.`]),{m:1,cast:[p.id]});
     if(chance(.3))p.mood+=chance(.5)?4:-4;return}
@@ -910,7 +953,7 @@ function deepLifePass(){
   const favs=G.ids.map(P).filter(p=>p&&p.fav&&isLive(p));if(!favs.length)return;
   let budget=8;                                              // only the people you focus on, capped — cheap
   for(const p of favs){if(budget<=0)break;
-    const tenure=Math.max(0,day()-(p.favSince||day())),depth=cl(.18+tenure/(YD*3),.18,.8);  // deepens over ~3 years as a favorite
+    const tenure=Math.max(0,day()-(p.favSince||day())),depth=cl(.3+tenure/(YD*2),.3,.92);  // livelier, and deepens over ~2 years as a favorite
     if(chance(depth)){const pv=N;N=NA(p.n);if(N){try{deepLife(p)}catch(e){}budget--}N=pv}}
 }
 function soulArcPass(){
@@ -2342,7 +2385,7 @@ function legend(id){
   const lbl=r=>r.en?'sworn enemy':r.riv?'rival':r.bf?'best friend':r.f?'friend':r.court?'dating':r.a>0?'fond':'dislikes';
   const vowTxt=v=>v.k==='master'?`to be the best in town at ${v.s==='arcana'?'their magic':v.s}`:v.k==='revenge'?`that ${link(v.t)} would pay`:v.k==='journey'?'to see the world':v.k==='build'?'to finish what they started building':v.k==='lead'?'to become mayor':'not to grow old alone';
   $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="color:${ccol(c)}">${esc(p.first+' '+p.last)}${p.title?' <span style="font-size:15px;color:var(--dim)">'+esc(p.title)+'</span>':''}</h2>
-  <div class="hint">${n?fmt(nn(n))+(n.ruler===id?' (mayor)':n.founder===id?' (founder)':'')+' · ':''}${c?fmt(cn(c.key))+' · ':''}Born ${dstr(p.born)}${p.lifeNo>1?' · '+ord(p.lifeNo)+' life':''}${p.lifeNo>1&&p.soulArc&&p.soulArc.decided?' · '+(p.soulArc.path==='power'?(p.soulArc.fulfilled?'reclaimed the founder’s seat':'chasing the founder’s seat'):'walking their own path'):''}<br>${st}</div>
+  <div class="hint">${n?fmt(nn(n))+(n.ruler===id?' (mayor)':n.founder===id?' (founder)':'')+' · ':''}${c?fmt(cn(c.key))+' · ':''}Born ${dstr(p.born)}${p.lifeNo>1?' · '+ord(p.lifeNo)+' life':''}${p.lifeNo>1&&p.soulArc&&p.soulArc.decided?' · '+(p.soulArc.path==='power'?(p.soulArc.fulfilled?'reclaimed the founder’s seat':'chasing the founder’s seat'):'walking their own path'):''}<br>${st}${isLive(p)&&p.arc&&arcLabel(p.arc)?`<br><span class="hint">Right now: ${esc(arcLabel(p.arc))}</span>`:''}</div>
   ${p.code?`<div class="hint">ID ${esc(p.code)}${p.wave?' · '+esc(dlabel(p.wave))+' wave':' · founder'} · born ${p.bm?['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][p.bm]+' ':''}${p.by}</div>`:p.cid?`<div class="hint">Citizen ${p.cid} · ${esc(dlabel(p.wave))} wave</div>`:''}</div><button id="x">Close</button></div>
   <div class="bar"><button data-pin="${id}">Show on map</button><button id="favBtn">${p.fav?'★ Favorited':'☆ Favorite'}</button>${!vwOn&&isLive(p)?`<button id="sexM" class="${p.sex==='M'?'on':''}">♂ Male</button><button id="sexF" class="${p.sex==='F'?'on':''}">♀ Female</button>`:''}</div>
   ${!vwOn&&isLive(p)?`<div class="bar"><input type="text" id="renFirst" value="${esc(p.first)}" style="flex:1;min-width:90px" placeholder="First"><input type="text" id="renLast" value="${esc(p.last)}" style="flex:1;min-width:90px" placeholder="Last"><button id="renGo">Rename</button></div>`:''}
