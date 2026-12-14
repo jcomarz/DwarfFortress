@@ -1354,6 +1354,53 @@ function returnHome(p){
 const article=w=>/^[aeiou]/i.test(w||'')?'an':'a';
 function owns(p,k){return p.owns.some(o=>o.k===k)}
 function buyItem(p,k,name,cost){p.owns=p.owns.filter(o=>o.k!==k);p.owns.push({k,name});p.money=Math.max(0,p.money-cost)}
+/* ---------- material possessions: deterministic from stable attributes (no rnd, so host/viewer agree); the basis for future burglary/loss ---------- */
+const FURNISH=[
+  {k:'bed',name:'a bed',val:8,t:0},{k:'table',name:'a table',val:6,t:0},{k:'stool',name:'a stool',val:2,t:0},
+  {k:'stove',name:'a cook stove',val:10,t:0},{k:'chest',name:'a storage chest',val:5,t:0},
+  {k:'rug',name:'a woven rug',val:7,t:1},{k:'shelf',name:'a bookshelf',val:9,t:1},{k:'lamp',name:'an oil lamp',val:4,t:1},
+  {k:'wardrobe',name:'a wardrobe',val:12,t:2},{k:'sofa',name:'a sofa',val:16,t:2},
+  {k:'desk',name:'a writing desk',val:14,t:3},{k:'art',name:'a framed painting',val:24,t:3},
+  {k:'piano',name:'an upright piano',val:40,t:4},{k:'cabinet',name:'a china cabinet',val:30,t:4},
+  {k:'chandelier',name:'a chandelier',val:60,t:5},{k:'statue',name:'a marble statue',val:80,t:5},
+  {k:'fountain',name:'an indoor fountain',val:120,t:6}];
+const ITEMVAL={car:45,watch:20,kicks:14,lux:130};
+const JEWELS=['a gold ring','a pearl necklace','a silver locket','jade earrings','a jewelled brooch'];
+const HEIRLOOMS=['a family heirloom','a grandmother’s quilt','an old war medal','a faded portrait','an ancestral blade'];
+const INSTR=['a guitar','a fiddle','a flute','a hand drum','a keyboard'];
+function toolOf(p){const m={'nurse':'a medical kit','doctor':'a medical bag','vet tech':'a vet kit','paramedic':'a trauma bag','carpenter':'a chest of tools','mechanic':'a socket set','chef':'a set of knives','baker':'a stand mixer','musician':'an instrument case','novelist':'a typewriter','software engineer':'a laptop','data analyst':'a laptop','game developer':'a laptop','electrician':'a tool belt','photographer':'a camera','tattoo artist':'a tattoo machine','teacher':'a shelf of books','lawyer':'a case of files','accountant':'a ledger','realtor':'a ring of keys','courier':'a loaded satchel'};return m[p.job]||null}
+function personalItems(p){
+  const s=mb(xmur3('goods:'+p.id)()),out=[];
+  for(const o of (p.owns||[]))out.push({k:o.k,name:(o.name||'').split(':').pop(),val:ITEMVAL[o.k]||10});
+  const t=toolOf(p);if(t)out.push({k:'tool',name:t,val:8});
+  const coin=Math.round(p.money||0);if(coin>=5)out.push({k:'coin',name:coin+' coins put by',val:coin});
+  if((p.money||0)>50||s()<.35)out.push({k:'jewel',name:JEWELS[Math.floor(s()*JEWELS.length)],val:14+Math.floor(s()*30)});
+  if(s()<.4)out.push({k:'heir',name:HEIRLOOMS[Math.floor(s()*HEIRLOOMS.length)],val:6+Math.floor(s()*20)});
+  if((p.gift||p.ws==='arts'||p.ws==='music')&&s()<.7)out.push({k:'instr',name:INSTR[Math.floor(s()*INSTR.length)],val:12});
+  return out;
+}
+function homeResidents(nid,hi){const n=NA(nid);if(!n)return[];const pv=N;N=n;const r=here().filter(p=>p.home===hi);N=pv;return r}
+function homeTier(nid,hi){let t=0;for(const p of homeResidents(nid,hi))t=Math.max(t,p.housing||0);return t}
+function homeFurniture(tier){return FURNISH.filter(f=>f.t<=tier)}
+function homeWorth(nid,hi){let v=homeFurniture(homeTier(nid,hi)).reduce((s,f)=>s+f.val,0);for(const p of homeResidents(nid,hi))v+=personalItems(p).reduce((s,i)=>s+i.val,0);return v}
+function personalWorth(p){return personalItems(p).reduce((s,i)=>s+i.val,0)}
+/* ---------- economics (display): establishments and nations ---------- */
+function atWar(n){return Object.entries(G.nrel).some(([k,r])=>r.war&&k.split('|').includes(String(n.id)))}
+function venueEcon(v,n){
+  const reg=(v.regulars||[]).length,pres=v.prestige||0,kindMul={bar:1.1,cafe:.9,noodle:1,diner:1,shop:1.2,music:1.3}[v.kind]||1;
+  const gross=Math.round((10+reg*5+pres*2+(n.wealth||0))*kindMul);
+  const overhead=Math.round(gross*.55+6),net=gross-overhead;
+  return {gross,overhead,net};
+}
+function nationEcon(n){
+  const pv=N;N=n;const pop=here();let inc=0;for(const p of pop)inc+=income(p);N=pv;
+  inc=Math.round(inc);const tax=Math.round(inc*.12);
+  const open=(n.estab||[]).filter(v=>!v.shut);
+  const estGross=open.reduce((s,v)=>s+venueEcon(v,n).gross,0);
+  const upkeep=Math.round((n.bld||[]).length*4+open.length*3+pop.length*.4+(atWar(n)?20:0));
+  const net=tax+Math.round(estGross*.1)-upkeep;
+  return {inc,tax,estGross,upkeep,net,treasury:n.wealth||0,pop:pop.length,estabs:open.length,war:atWar(n)};
+}
 function chooseCareer(p){const opts=[];const avail=(G.world.tracks&&G.world.tracks.length)?G.world.tracks:TKEYS;
   for(const k of avail){let w=TRACKS[k].drive(p);
     if(k==='faith')w*=.4+G.world.piety;
@@ -1936,24 +1983,28 @@ function clash(a,b,r){
   r.war.n++;const how=pick(CLASH),aw=A.s*(.7+rnd()*.6)>B.s*(.7+rnd()*.6);
   const [Wn,Ln,Ws,Ls]=aw?[a,b,A,B]:[b,a,B,A];r.war.sc+=aw?1:-1;
   const hero=Ws.f[0];N=Wn;log(`${nn(Wn)} beat ${nn(Ln)} ${how}. ${nm(hero)} led the way.`,{w:1,k:'battle',cc:[Wn.id,Ln.id],cast:[hero.id]});setTitle(hero,'Champion of '+Wn.name);N=null;
-  // real casualties — war kills real people, the losers hardest
+  // real casualties — war kills real people, the losers hardest; record every name so the war can be read back later
+  const rec=(p,side,civ)=>{const nm2=p.first+' '+p.last;(r.war.fallen=r.war.fallen||[]).push({id:p.id,name:nm2,side,civ:!!civ,nid:p.n,day:day(),cause:p.cause||''})};
   N=Ln;let fell=0;
-  for(const p of Ls.f.slice())if(p.status==='here'&&chance(.25)){die(p,`fell in the fighting with ${Wn.name}`);fell++}
-  if(how.includes('duel')&&Ls.f[0]&&Ls.f[0].status==='here'&&chance(.3)){die(Ls.f[0],`was killed ${how}`);fell++}
-  if(chance(.2)){const civ=pick(here().filter(q=>q.status==='here'&&ageOf(q)>=16));if(civ){die(civ,`was caught in the fighting with ${Wn.name}`);fell++}}
+  for(const p of Ls.f.slice())if(p.status==='here'&&chance(.25)){die(p,`fell in the fighting with ${Wn.name}`);rec(p,'L');fell++}
+  if(how.includes('duel')&&Ls.f[0]&&Ls.f[0].status==='here'&&chance(.3)){die(Ls.f[0],`was killed ${how}`);rec(Ls.f[0],'L');fell++}
+  if(chance(.2)){const civ=pick(here().filter(q=>q.status==='here'&&ageOf(q)>=16));if(civ){die(civ,`was caught in the fighting with ${Wn.name}`);rec(civ,'L',true);fell++}}
   for(const p of here())p.mood=Math.max(-100,p.mood-8);Ln.wealth=Math.max(0,Ln.wealth-1);Ln.prestige=Math.max(0,Ln.prestige-1);N=null;
-  N=Wn;for(const p of Ws.f.slice())if(p!==hero&&p.status==='here'&&chance(.09)){die(p,`fell in the fighting with ${Ln.name}`);fell++}
+  N=Wn;for(const p of Ws.f.slice())if(p!==hero&&p.status==='here'&&chance(.09)){die(p,`fell in the fighting with ${Ln.name}`);rec(p,'W');fell++}
   for(const p of here())p.mood=Math.min(100,p.mood+7);N=null;Wn.prestige+=3;Wn.wealth+=1;Wn.materials=(Wn.materials||0)+2;
   if(Math.abs(r.war.sc)>=3||r.war.n>=5){const w=r.war.sc>0?a:r.war.sc<0?b:null;endFeud(a,b,r,w,Math.abs(r.war.sc)>=3)}
 }
 function endFeud(a,b,r,winner,decisive){
-  const loser=winner===a?b:a,war=r.war;r.war=null;
+  const loser=winner===a?b:a,war=r.war;r.war=null;let eff;
   if(winner&&decisive){
-    if(war.rising&&winner.id===war.att){winner.overlord=null;log(`${nn(winner)} won its independence from ${nn(loser)}.`,{w:1});r.v=-.3}
-    else if(winner.overlord===loser.id){winner.overlord=null;log(`${nn(winner)} broke free of ${nn(loser)}.`,{w:1});r.v=-.3}
-    else if(loser.mem.length&&loser.mem.length<90&&chance(.15)){winner.prestige+=8;log(`${nn(winner)} did not annex ${nn(loser)} — it razed it.`,{w:1});disbandCity(loser,'the war with '+winner.name);r.v=-.6}
-    else{loser.overlord=winner.id;winner.prestige+=6;for(const v of nations())if(v.overlord===loser.id)v.overlord=winner.id;log(`${nn(loser)} was annexed as a borough of ${nn(winner)} and now pays it taxes.`,{w:1});r.v=-.35}
-  }else{log(`${nn(a)} and ${nn(b)} settled their feud after ${war.n} round${war.n===1?'':'s'}.`,{w:1});r.v=-.15}
+    if(war.rising&&winner.id===war.att){winner.overlord=null;log(`${nn(winner)} won its independence from ${nn(loser)}.`,{w:1});r.v=-.3;eff=winner.name+' won independence'}
+    else if(winner.overlord===loser.id){winner.overlord=null;log(`${nn(winner)} broke free of ${nn(loser)}.`,{w:1});r.v=-.3;eff=winner.name+' broke free'}
+    else if(loser.mem.length&&loser.mem.length<90&&chance(.15)){winner.prestige+=8;log(`${nn(winner)} did not annex ${nn(loser)} — it razed it.`,{w:1});disbandCity(loser,'the war with '+winner.name);r.v=-.6;eff=winner.name+' razed '+loser.name}
+    else{loser.overlord=winner.id;winner.prestige+=6;for(const v of nations())if(v.overlord===loser.id)v.overlord=winner.id;log(`${nn(loser)} was annexed as a borough of ${nn(winner)} and now pays it taxes.`,{w:1});r.v=-.35;eff=winner.name+' annexed '+loser.name}
+  }else{log(`${nn(a)} and ${nn(b)} settled their feud after ${war.n} round${war.n===1?'':'s'}.`,{w:1});r.v=-.15;eff='settled in a truce'}
+  G.warlog=G.warlog||[];
+  G.warlog.push({a:a.id,b:b.id,aN:a.name,bN:b.name,since:war&&war.since!=null?war.since:day(),end:day(),rounds:war?war.n||0:0,winner:winner?winner.id:null,winN:winner?winner.name:null,decisive:!!decisive,fallen:(war&&war.fallen)||[],effect:eff});
+  if(G.warlog.length>60)G.warlog.shift();
 }
 function pruneRels(){for(const[k,r]of Object.entries(G.rels)){if(r.bf||r.riv||r.en||r.court||r.sec)continue;if(Math.abs(r.a)<20){delete G.rels[k];continue}const i=k.indexOf('-'),a=G.people[+k.slice(0,i)],b=G.people[+k.slice(i+1)];if(!a||!b||!isLive(a)||!isLive(b))delete G.rels[k]}}
 function prune(){
@@ -1989,7 +2040,7 @@ function newWorld(seed){
   log('The world turned on its lights.',{w:1});
   foundCity(null,'Old Harbor');
 }
-function migrate(){if(!G.world){G.world=genWorld2(G.seed)}if(G.world.magicOn===undefined)G.world.magicOn=true;if(!G.world.tracks)G.world.tracks=TKEYS.slice();if(!G.world.disciplines)G.world.disciplines=Object.keys(DISC);if(!G.world.forces)G.world.forces=[];if(!G.world.premise)G.world.premise=worldPremise(G.world);G.recent=G.recent||[];G.packs=G.packs||[];for(const pk of G.packs)applyPackPools(pk);G._packEv=null;for(const n of Object.values(G.nations)){if(n.materials==null)n.materials=12;if(n.research==null)n.research=0;if(n.tech==null)n.tech=0;if(n.mstance==null)n.mstance=0;if(!n.cases)n.cases=[];if(!n.rubble)n.rubble=[];n.stats=n.stats||{threats:0,hurts:0,crimes:0,solved:0};if(n.stats.crimes==null)n.stats.crimes=0;if(n.stats.solved==null)n.stats.solved=0}for(const p of Object.values(G.people)){if(p.career===undefined)p.career=null;if(p.money==null)p.money=0;if(!p.owns)p.owns=[];if(p.housing==null)p.housing=0;if(p.psycho===undefined)p.psycho=false;if(p.fame==null)p.fame=0;if(!p.sex||p.sex==='U')p.sex=mb(xmur3('sex:'+(p.key||p.id))())()<.5?'M':'F';if(!p.orient){const q=mb(xmur3('or:'+(p.key||p.id))())();p.orient=q<.84?'het':q<.94?'homo':'bi'}}if(!G.era){G.era={arcana:.5,econ:.5,veil:.5,va:0,ve:0,vv:0,name:'ordinary times',since:0};G.era.name=eraName()}for(const n of Object.values(G.nations))if(!n.P)derive(n);else if(!n.lights)deriveLights(n);for(const n of Object.values(G.nations))ensureEstab(n);G.waves=G.waves||[];G.waveSeq=G.waveSeq||{};G.keyIdx=G.keyIdx||{};G.secrets=G.secrets||[];G.outposts=G.outposts||[];if(G.cap==null)G.cap=12000;if(G.protectKey==null)G.protectKey=true;if(!G.triggers)G.triggers=[{kw:'ISSUE:',effect:'disaster'}];G.aftermath=G.aftermath||{};G.aftIds=G.aftIds||[];G.refugees=G.refugees||[];G.threads=G.threads||[];G.threadSeq=G.threadSeq||0;G.cup=G.cup||{history:[]};G.timeline=G.timeline||[];G.inputLog=G.inputLog||[];G.dailyState=G.dailyState||{};if(G.inSeq==null)G.inSeq=G.inputLog.reduce((m,e)=>Math.max(m,e.id||0),0);markInputsApplied();for(const n of nations()){n.mapDirty=true;n._v=(n._v||0)+1}}
+function migrate(){if(!G.world){G.world=genWorld2(G.seed)}if(G.world.magicOn===undefined)G.world.magicOn=true;if(!G.world.tracks)G.world.tracks=TKEYS.slice();if(!G.world.disciplines)G.world.disciplines=Object.keys(DISC);if(!G.world.forces)G.world.forces=[];if(!G.world.premise)G.world.premise=worldPremise(G.world);G.recent=G.recent||[];G.packs=G.packs||[];for(const pk of G.packs)applyPackPools(pk);G._packEv=null;for(const n of Object.values(G.nations)){if(n.materials==null)n.materials=12;if(n.research==null)n.research=0;if(n.tech==null)n.tech=0;if(n.mstance==null)n.mstance=0;if(!n.cases)n.cases=[];if(!n.rubble)n.rubble=[];n.stats=n.stats||{threats:0,hurts:0,crimes:0,solved:0};if(n.stats.crimes==null)n.stats.crimes=0;if(n.stats.solved==null)n.stats.solved=0}for(const p of Object.values(G.people)){if(p.career===undefined)p.career=null;if(p.money==null)p.money=0;if(!p.owns)p.owns=[];if(p.housing==null)p.housing=0;if(p.psycho===undefined)p.psycho=false;if(p.fame==null)p.fame=0;if(!p.sex||p.sex==='U')p.sex=mb(xmur3('sex:'+(p.key||p.id))())()<.5?'M':'F';if(!p.orient){const q=mb(xmur3('or:'+(p.key||p.id))())();p.orient=q<.84?'het':q<.94?'homo':'bi'}}if(!G.era){G.era={arcana:.5,econ:.5,veil:.5,va:0,ve:0,vv:0,name:'ordinary times',since:0};G.era.name=eraName()}for(const n of Object.values(G.nations))if(!n.P)derive(n);else if(!n.lights)deriveLights(n);for(const n of Object.values(G.nations))ensureEstab(n);G.waves=G.waves||[];G.waveSeq=G.waveSeq||{};G.keyIdx=G.keyIdx||{};G.secrets=G.secrets||[];G.outposts=G.outposts||[];if(G.cap==null)G.cap=12000;if(G.protectKey==null)G.protectKey=true;if(!G.triggers)G.triggers=[{kw:'ISSUE:',effect:'disaster'}];G.aftermath=G.aftermath||{};G.aftIds=G.aftIds||[];G.warlog=G.warlog||[];G.refugees=G.refugees||[];G.threads=G.threads||[];G.threadSeq=G.threadSeq||0;G.cup=G.cup||{history:[]};G.timeline=G.timeline||[];G.inputLog=G.inputLog||[];G.dailyState=G.dailyState||{};if(G.inSeq==null)G.inSeq=G.inputLog.reduce((m,e)=>Math.max(m,e.id||0),0);markInputsApplied();for(const n of nations()){n.mapDirty=true;n._v=(n._v||0)+1}}
 
 /* ---------- storage ---------- */
 function emigrate(p){const n=NA(p.n);
@@ -2456,6 +2507,7 @@ function legend(id){
   <div class="hint">${n?fmt(nn(n))+(n.ruler===id?' (mayor)':n.founder===id?' (founder)':'')+' · ':''}${c?fmt(cn(c.key))+' · ':''}Born ${dstr(p.born)}${p.lifeNo>1?' · '+ord(p.lifeNo)+' life':''}${p.lifeNo>1&&p.soulArc&&p.soulArc.decided?' · '+(p.soulArc.path==='power'?(p.soulArc.fulfilled?'reclaimed the founder’s seat':'chasing the founder’s seat'):'walking their own path'):''}<br>${st}${isLive(p)&&p.arc&&arcLabel(p.arc)?`<br><span class="hint">Right now: ${esc(arcLabel(p.arc))}</span>`:''}</div>
   ${p.code?`<div class="hint">ID ${esc(p.code)}${p.wave?' · '+esc(dlabel(p.wave))+' wave':' · founder'} · born ${p.bm?['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][p.bm]+' ':''}${p.by}</div>`:p.cid?`<div class="hint">Citizen ${p.cid} · ${esc(dlabel(p.wave))} wave</div>`:''}</div><button id="x">Close</button></div>
   <div class="bar"><button data-pin="${id}">Show on map</button><button id="favBtn">${p.fav?'★ Favorited':'☆ Favorite'}</button>${!vwOn&&isLive(p)?`<button id="sexM" class="${p.sex==='M'?'on':''}">♂ Male</button><button id="sexF" class="${p.sex==='F'?'on':''}">♀ Female</button>`:''}</div>
+  ${p.status==='here'&&n&&G.view===p.n?(()=>{const ve=venueOf(p);return ve?`<div class="bar"><button id="goVenue">↪ Step into ${esc(ve.name)}</button></div>`:''})():''}
   ${!vwOn&&isLive(p)?`<div class="bar"><input type="text" id="renFirst" value="${esc(p.first)}" style="flex:1;min-width:90px" placeholder="First"><input type="text" id="renLast" value="${esc(p.last)}" style="flex:1;min-width:90px" placeholder="Last"><button id="renGo">Rename</button></div>`:''}
   ${p.beast?`<div class="box" style="border-left:3px solid var(--arc)"><b>Transformed.</b> Currently living as a ${esc(p.beast.kind)}${p.beast.by&&P(p.beast.by)?` — ${p.beast.until?'a prank':'a curse'} by ${link(p.beast.by)}`:''}.${p.beast.until?` Should wear off around ${esc(dstr(p.beast.until))}.`:' No one has managed to turn them back.'}</div>`:''}
   ${p.status==='refugee'?`<div class="box" style="border-left:3px solid var(--bad)"><b>Refugee.</b> Fled ${(()=>{const f=NA(p.refFrom);return f?fmt(nn(f.id)):'a fallen city'})()} and is seeking a new home${p.refugee&&p.refugee.tries?` — turned away ${p.refugee.tries} time${p.refugee.tries===1?'':'s'} so far`:''}.</div>`:''}
@@ -2464,7 +2516,12 @@ function legend(id){
   <label for="pnote" style="margin:8px 0 3px">Your note</label><textarea id="pnote" placeholder="A private note about this character…">${esc(p.note||'')}</textarea>
   ${p.status==='here'?`<div class="meter" style="margin-top:8px"><span style="width:44px">Mood</span><i><span style="left:${p.mood<0?50+Math.max(-50,p.mood/2):50}%;width:${Math.min(50,Math.abs(p.mood)/2)}%;background:${p.mood<0?'var(--bad)':'var(--good)'}"></span></i>${p.mood>40?'happy':p.mood>0?'okay':p.mood>-40?'struggling':'miserable'}</div>`:''}
   ${secHTML('temperament','Temperament',`<div class="chips">${p.gift?`<span class="chip arc">gifted · ${esc(p.gift.d)}</span>`:''}${(tw.length?tw:['even-keeled']).map(w=>`<span class="chip">${w}</span>`).join('')}${p.like?`<span class="chip">loves ${esc(p.like)}</span><span class="chip">can't stand ${esc(p.dislike)}</span>`:''}${p.sex&&p.sex!=='U'?`<span class="chip">${p.sex==='F'?'female':'male'}</span>`:''}${p.pet?`<span class="chip${p.pet.fam?' arc':''}">${p.pet.fam?'familiar':'pet'}: ${esc(p.pet.kind)} ${esc(p.pet.name)}</span>`:''}</div>${p.vow?`<div class="box">Has sworn ${vowTxt(p.vow)}.</div>`:''}${p.prophecy?`<div class="box hint">The seer said: ${{title:'they will be famous across the world',lead:'they will be mayor one day',far:'they will die far from home',old:'they will outlive everyone they know'}[p.prophecy.k]}${p.prophecy.done?' — it came true':''}</div>`:''}`)}
-  ${secHTML('career','Career & means',`<div>${p.career?esc(TRACKS[p.career.k].nm)+': '+esc(p.job)+(FAME.has(p.career.k)&&p.fame>40?' · famous':''):'Occupation: '+esc(p.job)}</div><div class="hint">Home: ${esc(HOUSES[p.housing]||HOUSES[0])}${(p.owns||[]).length?' · owns '+(p.owns||[]).map(o=>esc((o.name||'').split(':').pop())).join(', '):''}${(()=>{const mv=myVenues(p);return mv.length?' · proprietor of '+mv.map(v=>esc(v.name)).join(', '):''})()}<br>${p.money>120?'Wealthy':p.money>50?'Comfortable':p.money>15?'Getting by':'Scraping by'}</div>`)}
+  ${secHTML('career','Career & means',`<div>${p.career?esc(TRACKS[p.career.k].nm)+': '+esc(p.job)+(FAME.has(p.career.k)&&p.fame>40?' · famous':''):'Occupation: '+esc(p.job)}</div><div class="hint">${(()=>{const mv=myVenues(p);return mv.length?'Proprietor of '+mv.map(v=>esc(v.name)).join(', ')+'<br>':''})()}${p.money>120?'Wealthy':p.money>50?'Comfortable':p.money>15?'Getting by':'Scraping by'}</div>`)}
+  ${p.status==='here'&&n?secHTML('belongings','Belongings &amp; home',(()=>{const pi=personalItems(p),mates=homeResidents(p.n,p.home).filter(q=>q.id!==id),kids=mates.filter(q=>ageOf(q)<18);
+    return `<div>Lives in ${esc(HOUSES[p.housing]||HOUSES[0])}${mates.length?' with '+mates.map(q=>link(q.id)).join(', '):', alone'}.${kids.length?` <span class="hint">(${kids.length} child${kids.length===1?'':'ren'} at home)</span>`:''}</div>`
+      +`<div style="margin-top:4px">Owns: ${pi.length?pi.map(i=>esc(i.name)).join(', '):'little to their name'}.</div>`
+      +`<div class="hint" style="margin-top:3px">Personal worth ≈ ${personalWorth(p)}c · household worth ≈ ${homeWorth(p.n,p.home)}c</div>`
+      +`<div class="bar" style="margin-top:6px"><button id="goHome2">⌂ Step into their home</button></div>`})()):''}
   ${secHTML('family','Family tree',treeHTML(p))}
   ${p.sk?secHTML('skills','Skills',SK.concat(p.gift?['arcana']:[]).map(sk2=>`<div class="meter"><span style="width:84px">${sk2}</span><i><span style="left:0;width:${Math.min(100,skill(p,sk2)*6)}%${sk2==='arcana'?';background:var(--arc)':''}"></span></i>${Math.floor(skill(p,sk2))}</div>`).join('')):''}
   ${rels.length?secHTML('bonds','People in their life',rels.slice(0,12).map(([q,r])=>`<div>${link(q.id)} <span class="hint">${lbl(r)}${q.status!=='here'?' (gone)':''}</span></div>`).join('')):''}
@@ -2479,6 +2536,8 @@ function legend(id){
   {const setG=s=>{if(vwOn)return;queueInput('setsex',{pid:id,sex:s});p.sex=s;G.dirty=true;legend(id);};const sm=$('#sexM'),sf=$('#sexF');if(sm)sm.onclick=()=>setG('M');if(sf)sf.onclick=()=>setG('F');
    const rg=$('#renGo');if(rg)rg.onclick=()=>{if(vwOn)return;const f=($('#renFirst').value||'').trim(),l=($('#renLast').value||'').trim();if(!f&&!l)return;queueInput('rename',{pid:id,first:f||undefined,last:l||undefined});if(f)p.first=f;if(l)p.last=l;save();G.dirty=true;legend(id);};}
   const nt=$('#pnote');if(nt){nt.oninput=()=>{p.note=nt.value};nt.onblur=()=>save()}
+  {const gv=$('#goVenue');if(gv)gv.onclick=()=>{const ve=venueOf(p);if(ve)enterRoom(p.n,ve)};
+   const gh=$('#goHome'),gh2=$('#goHome2');const goH=()=>enterHome(p.n,p.home);if(gh)gh.onclick=goH;if(gh2)gh2.onclick=goH;}
 }
 function clanSheet(k){
   const c=C(k);if(!c)return;
@@ -2504,6 +2563,12 @@ function nationSheet(id){
   $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="color:${ncol(n)}">${n.sigil} ${esc(n.name)}</h2><div class="hint">"${esc(n.motto)}" · founded ${dstr(n.founded)}</div></div><button id="x">Close</button></div>
   <div class="bar">${n.empty?'':`<button data-enter="${n.id}">Walk the streets</button><button id="paper">📰 The ${esc(n.name)} Herald</button>`}<button id="natFav">${n.fav?'★ Favorited':'☆ Favorite'}</button><button data-q="${esc(n.name)}">Find its people</button></div>
   <div class="box">${f?`Founded by ${link(f.id)}<br>`:''}${r?`Mayor ${link(r.id)}${n.law?` · ${esc(n.law.txt)}`:''}`:'No mayor'}<br><span class="hint">${pop} people (${gifted} gifted) · economy ${n.wealth} · prestige ${Math.round(n.prestige)}${cityStatus(n)?' · '+esc(cityStatus(n)):''}<br>Materials ${n.materials} · research ${Math.round(n.research)} · tech lvl ${n.tech} · crime solved ${n.stats.crimes?Math.round(n.stats.solved/n.stats.crimes*100):0}%${n.flags.manhunt?' · ⚠ manhunt underway':''}</span>${vass.length?`<br><span class="hint">Boroughs:</span> ${vass.map(v=>fmt(nn(v))).join(', ')}`:''}${n.accDay?`<br><span class="hint">Accessions ${esc(n.accDay.ds)}: ${n.accDay.count}${n.accDay.portal!=null?` (${n.accDay.portal}% portal)`:''}${n.acc?` · ${n.acc} all-time`:''}</span>`:''}</div>
+  ${n.empty?'':(()=>{const e=nationEcon(n);return `<div class="box"><b>Treasury &amp; economy.</b> Treasury ${e.treasury} · <span class="hint">wages earned ${e.inc}c/wk · tax take ${e.tax}c · trade from ${e.estabs} establishment${e.estabs===1?'':'s'} ${e.estGross}c/wk · upkeep ${e.upkeep}c${e.war?' (war footing)':''}</span><br><span style="color:${e.net>=0?'var(--good)':'var(--bad)'}">City ${e.net>=0?'runs a surplus of':'runs a deficit of'} ${Math.abs(e.net)}c/wk</span></div>`})()}
+  ${(()=>{const my=Object.entries(G.nrel).filter(([k,r])=>r.war&&k.split('|').includes(String(n.id)));const log=(G.warlog||[]).filter(w=>w.a===n.id||w.b===n.id).slice(-4).reverse();if(!my.length&&!log.length)return '';
+    let s='<h3>Wars &amp; casualties</h3>';
+    for(const [k,r] of my){const oid=+k.split('|').find(x=>x!=n.id),o=NA(oid),cas=(r.war.fallen||[]).length;s+=`<div class="ent"><span style="color:var(--bad)">⚔</span> Feud with ${o?fmt(nn(o)):'a rival'} <span class="hint">· round ${r.war.n||0} · ${cas} fallen so far</span> <a class="nm" data-war="${esc(k)}">see the fallen →</a></div>`}
+    for(let i=0;i<log.length;i++){const w=log[i],gi=(G.warlog||[]).indexOf(w),other=w.a===n.id?w.bN:w.aN,cas=(w.fallen||[]).length;s+=`<div class="ent"><span class="hint">†</span> War with ${esc(other||'a rival')} <span class="hint">· ${esc(w.effect||'ended')} · ${cas} fell</span> <a class="nm" data-warlog="${gi}">see the fallen →</a></div>`}
+    return s})()}
   ${rels.length?`<h3>Neighbors</h3>${rels.map(([o,x])=>`<div>${fmt(nn(o))} <span class="hint">${x.war?'feuding':x.pact?'sister city':x.v>.3?'friendly':x.v>-.2?'wary':'hostile'}${x.rail?' · rail link':''}</span></div>`).join('')}`:''}
   <h3>Landmarks</h3>${n.bld.map(b=>{const ro=BT[b.type].role,h=ro&&n.roles[ro]&&G.people[n.roles[ro]];return `<div class="ent"><span style="color:${BT[b.type].col}">${BT[b.type].ch}</span> ${esc(b.name[0].toUpperCase()+b.name.slice(1))}${ro?` <span class="hint">· ${ro}:</span> ${h&&h.status==='here'&&h.n===n.id?link(h.id):'<span class="hint">vacant</span>'}`:''}</div>`}).join('')}
   ${(n.estab&&n.estab.length)?`<h3>Establishments</h3>${n.estab.map((v,i)=>{const o=P(v.owner),k=EKIND[v.kind]||EKIND.bar;return `<div class="ent"><a class="nm" data-venue="${n.id}|${i}" style="color:${k.ch==='♪'?'#e07ab8':k.ch==='$'?'#e9c46a':'#f0a838'}">${k.ch} ${esc(v.name)}</a>${v.shut?' <span class="hint">· closed</span>':o&&isLive(o)?` <span class="hint">· ${esc(k.word)}, kept by</span> ${link(o.id)}`:` <span class="hint">· ${esc(k.word)}, no owner yet</span>`}</div>`}).join('')}`:''}
@@ -2520,6 +2585,24 @@ function nationSheet(id){
   {let darm=0;const db=$('#disbandOne');if(db)db.onclick=()=>{if(!darm){darm=1;db.textContent='Tap again to confirm';setTimeout(()=>{darm=0;if($('#disbandOne'))$('#disbandOne').textContent='Disband '+n.name},2500);return}const made=disbandCity(n,null);if(G.view===id){G.view=null;N=null}save();G.dirty=true;const m=$('#disbandMsg');if(m)m.textContent=`${made} resident${made===1?'':'s'} are now refugees seeking asylum. Watch the chronicle.`;db.textContent='Disbanded';};}
   $('#delCity').onclick=()=>{if(delArm===id){deleteNation(id);delArm=null;closeSheet();toWorld();G.dirty=true;save()}else{delArm=id;nationSheet(id)}};
 }
+function fallenName(f){return G.people[f.id]?link(f.id):`<span${f.civ?' class="hint"':''}>${esc(f.name)}</span>`}
+function warSheet(info){
+  sheetKind=null;const fallen=info.fallen||[];
+  const aFell=fallen.filter(f=>f.nid===info.aId),bFell=fallen.filter(f=>f.nid===info.bId),other=fallen.filter(f=>f.nid!==info.aId&&f.nid!==info.bId);
+  const span=info.active?`ongoing since ${dstr(info.sinceDay)}`:`${dstr(info.sinceDay)} — ${dstr(info.endDay)}`;
+  const grp=(title,arr)=>arr.length?`<h3>${esc(title)} — ${arr.length} fell</h3>${arr.map(f=>`<div class="ent">${fallenName(f)} <span class="hint">· ${f.civ?'a civilian':'a champion'}${f.cause?', '+esc(f.cause):''} · ${dstr(f.day)}</span></div>`).join('')}`:`<h3>${esc(title)}</h3><div class="hint">None fell.</div>`;
+  let h=`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="color:var(--bad)">⚔ ${esc(info.aN)} vs ${esc(info.bN)}</h2><div class="hint">${span} · ${info.rounds} round${info.rounds===1?'':'s'}${info.active?'':' · '+esc(info.effect||'ended')}</div></div><button id="x">Close</button></div>`;
+  h+=`<div class="box"><b>Toll.</b> ${fallen.length} dead in the fighting — ${aFell.length} from ${esc(info.aN)}, ${bFell.length} from ${esc(info.bN)}${other.length?`, ${other.length} from elsewhere`:''}.${(()=>{const c=fallen.filter(f=>f.civ).length;return c?` ${c===1?'1 was a civilian':c+' were civilians'}.`:''})()}${info.winN?`<br><span class="hint">Outcome: ${esc(info.effect||(info.winN+' prevailed'))}.</span>`:info.active?'<br><span class="hint">Still being fought.</span>':''}</div>`;
+  if(!fallen.length)h+=`<div class="hint" style="margin-top:6px">No lives lost yet — the feud has been bloodless so far.</div>`;
+  h+=grp('Fallen of '+info.aN,aFell)+grp('Fallen of '+info.bN,bFell);
+  if(other.length)h+=grp('Others caught in it',other);
+  h+=`<div class="bar" style="margin-top:12px">${NA(info.aId)&&!NA(info.aId).empty?`<button data-nation="${info.aId}">← ${esc(info.aN)}</button>`:''}${NA(info.bId)&&!NA(info.bId).empty?`<button data-nation="${info.bId}">${esc(info.bN)} →</button>`:''}</div>`;
+  $('#card').innerHTML=h;openSheet();
+}
+function warSheetActive(key){const r=G.nrel[key];if(!r||!r.war)return;const pr=key.split('|').map(Number),a=NA(pr[0]),b=NA(pr[1]);
+  warSheet({aId:pr[0],bId:pr[1],aN:a?a.name:'a city',bN:b?b.name:'a city',rounds:r.war.n||0,sinceDay:r.war.since,active:true,fallen:r.war.fallen||[]});}
+function warSheetLog(idx){const w=(G.warlog||[])[idx];if(!w)return;
+  warSheet({aId:w.a,bId:w.b,aN:w.aN,bN:w.bN,rounds:w.rounds,sinceDay:w.since,endDay:w.end,active:false,fallen:w.fallen||[],effect:w.effect,winN:w.winN});}
 function openSheet(){const was=$('#sheet').style.display==='flex';$('#sheet').style.display='flex';$('#x').onclick=closeSheet;document.body.classList.add('sheet-open');
   if(innerWidth<900){const c=document.getElementById('cv');if(c)try{c.scrollIntoView({block:'start'})}catch(e){}}  // keep the map in view above the panel on mobile
   if(!was)requestAnimationFrame(()=>{size();G.dirty=true})}
@@ -2558,6 +2641,8 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('[data-id]');if(a){sheetKind=['p',+a.dataset.id];legend(+a.dataset.id);G.dirty=true;return}
   const c=e.target.closest('[data-clan]');if(c){sheetKind=['c',c.dataset.clan];clanSheet(c.dataset.clan);return}
   const ve=e.target.closest('[data-venue]');if(ve){const [ni,vi]=ve.dataset.venue.split('|').map(Number),nn2=NA(ni);if(nn2&&nn2.estab&&nn2.estab[vi]){venueSheet(ni,nn2.estab[vi]);return}}
+  const wa=e.target.closest('[data-war]');if(wa){warSheetActive(wa.dataset.war);return}
+  const wl=e.target.closest('[data-warlog]');if(wl){warSheetLog(+wl.dataset.warlog);return}
   const n=e.target.closest('[data-nation]');if(n){sheetKind=['n',+n.dataset.nation];nationSheet(+n.dataset.nation);return}
   const rip=e.target.closest('[data-ripple]');if(rip){const en=G._repList&&G._repList[+rip.dataset.ripple];if(en)openRipple(en);return}
   const rpv=e.target.closest('[data-rep]');if(rpv){const en=G._repList&&G._repList[+rpv.dataset.rep];if(en)replayEvent(en);return}
@@ -2619,7 +2704,7 @@ cv.addEventListener('click',e=>{
   if(v&&!v.empty){N=v;let best=null,bd=1.6;for(const p of here()){const d=Math.hypot(p.x-tx,p.y-ty);if(d<bd){bd=d;best=p}}N=null;
     if(best){sheetKind=['p',best.id];return legend(best.id)}
     const g=v.graves[Math.round(tx)+','+Math.round(ty)];if(g){sheetKind=['p',g];return legend(g)}
-    const info=identifyTile(v,Math.round(tx),Math.round(ty));if(info){if(info.estab)venueSheet(info.nid,info.estab);else showPlace(info);}return}
+    const info=identifyTile(v,Math.round(tx),Math.round(ty));if(info){if(info.estab)venueSheet(info.nid,info.estab);else if(info.home!=null&&info.ids&&info.ids.length)enterHome(info.nid,info.home);else showPlace(info);}return}
   let best=null,bd=3.5;for(const n of nations()){const d=Math.hypot(n.wx-tx,n.wy-ty);if(d<bd){bd=d;best=n}}
   if(best){sheetKind=['n',best.id];nationSheet(best.id)}
 });
@@ -3063,17 +3148,20 @@ function whoInside(nid,v){const n=NA(nid);if(!n||v.shut)return{open:false,who:[]
 function venuesOf(id){const n=NA(id);return n&&n.estab?n.estab:[]}
 function myVenues(p){const n=NA(p.n);return n&&n.estab?n.estab.filter(v=>v.owner===p.id&&!v.shut):[]}
 function roundRectP(c,x,y,w,h,r){if(c.roundRect){c.beginPath();c.roundRect(x,y,w,h,r)}else{c.beginPath();c.rect(x,y,w,h)}}
-function enterRoom(nid,v){roomView={nid,v};closeSheet();mapZoom=1;mapPanX=0;mapPanY=0;mapApply();G.dirty=true;}
+function enterRoom(nid,v){roomView={type:'estab',nid,v};closeSheet();mapZoom=1;mapPanX=0;mapPanY=0;mapApply();G.dirty=true;}
+function enterHome(nid,hi){if(hi==null)return;roomView={type:'home',nid,hi};closeSheet();mapZoom=1;mapPanX=0;mapPanY=0;mapApply();G.dirty=true;}
 function exitRoom(){roomView=null;G.dirty=true;}
 function renderRoom(now){
-  const rv=roomView;if(!rv)return;const n=NA(rv.nid),v=rv.v;if(!n||!v){roomView=null;return}
+  const rv=roomView;if(!rv)return;if(rv.type==='home')return renderHome(now);
+  const n=NA(rv.nid),v=rv.v;if(!n||!v){roomView=null;return}
   const RW=W*cell,RH=H*cell,k=EKIND[v.kind]||EKIND.bar,acc=k.ch==='♪'?'#e07ab8':k.ch==='$'?'#e9c46a':'#f0a838';
   cx.clearRect(0,0,RW,RH);cx.fillStyle='#07060b';cx.fillRect(0,0,RW,RH);
   // header above the room
   cx.textAlign='left';cx.textBaseline='alphabetic';cx.fillStyle=acc;cx.font=`700 ${Math.floor(cell*1.6)}px "IBM Plex Mono",monospace`;
   const mx=Math.max(14,RW*0.05);cx.fillText(v.name,mx,Math.floor(cell*2));
   const occ=whoInside(rv.nid,v),hh=G.tick%24;
-  cx.fillStyle='#8a8594';cx.font=`${Math.floor(cell)}px "IBM Plex Mono",monospace`;cx.fillText(`${estabDesc(v)} · ${String(hh).padStart(2,'0')}:00 · ${occ.open?occ.who.length+' inside':'closed now'}`,mx,Math.floor(cell*3.2));
+  const ec=venueEcon(v,n);
+  cx.fillStyle='#8a8594';cx.font=`${Math.floor(cell)}px "IBM Plex Mono",monospace`;cx.fillText(`${estabDesc(v)} · ${String(hh).padStart(2,'0')}:00 · ${occ.open?occ.who.length+' inside':'closed now'} · nets ${ec.net}c/wk`,mx,Math.floor(cell*3.2));
   cx.textAlign='right';cx.fillStyle=acc;cx.fillText('tap to step out ↩',RW-mx,Math.floor(cell*2));cx.textAlign='left';
   // the room
   const pad=Math.max(18,RW*0.05),ry=Math.floor(cell*4),rx=pad,rw=RW-pad*2,rh=RH-ry-pad;
@@ -3100,6 +3188,43 @@ function renderRoom(now){
     roomHits.push({id:q.id,x:wx,y:wy});}
   cx.textAlign='left';cx.textBaseline='alphabetic';
 }
+function renderHome(now){
+  const rv=roomView;if(!rv)return;const n=NA(rv.nid),hi=rv.hi;if(!n){roomView=null;return}
+  const res=homeResidents(rv.nid,hi),tier=homeTier(rv.nid,hi),furn=homeFurniture(tier),worth=homeWorth(rv.nid,hi),hh=G.tick%24;
+  const acc='#9ad0ff',homeNow=hh<7||hh>=23;   // who's actually in: at night everyone, by day only those whose phase is home
+  const inNow=res.filter(p=>homeNow||p.phase==='home'||p.hurt>0);
+  const surname=res.length?res[0].last:'the';
+  const RW=W*cell,RH=H*cell;
+  cx.clearRect(0,0,RW,RH);cx.fillStyle='#07060b';cx.fillRect(0,0,RW,RH);
+  const mx=Math.max(14,RW*0.05);
+  cx.textAlign='left';cx.textBaseline='alphabetic';cx.fillStyle=acc;cx.font=`700 ${Math.floor(cell*1.6)}px "IBM Plex Mono",monospace`;
+  cx.fillText(`The ${surname} home`,mx,Math.floor(cell*2));
+  cx.fillStyle='#8a8594';cx.font=`${Math.floor(cell)}px "IBM Plex Mono",monospace`;
+  cx.fillText(`${HOUSES[tier]||HOUSES[0]} in ${n.name} · ${res.length} live here · worth ≈ ${worth}c`,mx,Math.floor(cell*3.2));
+  cx.textAlign='right';cx.fillStyle=acc;cx.fillText('tap to step out ↩',RW-mx,Math.floor(cell*2));cx.textAlign='left';
+  const pad=Math.max(18,RW*0.05),ry=Math.floor(cell*4),rx=pad,rw=RW-pad*2,rh=RH-ry-pad;
+  cx.fillStyle='#0f1016';roundRectP(cx,rx,ry,rw,rh,16);cx.fill();cx.strokeStyle=acc+'44';cx.lineWidth=2;cx.stroke();
+  roomHits=[];
+  // furniture laid out around the walls, labelled — the "arrangement"
+  const slots=[[.12,.16],[.30,.12],[.52,.12],[.72,.14],[.88,.20],[.90,.42],[.88,.66],[.72,.82],[.5,.85],[.28,.84],[.12,.74],[.1,.46],[.3,.3],[.68,.3],[.5,.3],[.68,.6],[.3,.6],[.5,.6]];
+  cx.textBaseline='middle';
+  for(let i=0;i<furn.length&&i<slots.length;i++){const f=furn[i],fx=rx+rw*slots[i][0],fy=ry+rh*slots[i][1],fw=cell*2.4,fh=cell*1.4;
+    cx.fillStyle='#1b2130';roundRectP(cx,fx-fw/2,fy-fh/2,fw,fh,5);cx.fill();cx.strokeStyle='#2e3850';cx.lineWidth=1;cx.stroke();
+    cx.fillStyle='#8fa6c8';cx.textAlign='center';cx.font=`${Math.max(8,Math.floor(cell*0.62))}px "IBM Plex Mono",monospace`;
+    const lab=f.name.replace(/^an? /,'');cx.fillText(lab.length>12?lab.slice(0,11)+'…':lab,fx,fy);}
+  // residents milling in the middle; those out right now are dimmed near the door
+  const mid=res.slice(0,16),posns=[];
+  for(let i=0;i<mid.length;i++){const q=mid[i],sd=mb(xmur3('home'+hi+q.id)()),here_=inNow.includes(q),kid=ageOf(q)<18;
+    const bx=rx+rw*(0.34+sd()*0.32),by=ry+rh*(0.42+sd()*0.26);
+    posns.push([bx+Math.sin(now/950+i*1.6)*cell*0.5,by+Math.cos(now/1150+i*2)*cell*0.45,q,here_,kid]);}
+  cx.textAlign='center';
+  for(const [wx,wy,q,here_,kid] of posns){const col=!here_?'#55606f':(q.mood>25?'#8ddf9f':q.mood<-25?'#e58f8f':'#cfcadb');
+    cx.fillStyle=col;cx.font=`700 ${Math.floor(cell*(kid?1.15:1.5))}px "IBM Plex Mono",monospace`;cx.fillText(kid?'•':'☻',wx,wy);
+    cx.fillStyle=here_?'#b9b4c4':'#6a7280';cx.font=`${Math.floor(cell*0.78)}px "IBM Plex Mono",monospace`;cx.fillText(q.first+(here_?'':' (out)'),wx,wy+cell*1.2);
+    roomHits.push({id:q.id,x:wx,y:wy});}
+  if(!res.length){cx.fillStyle='#6a6575';cx.textAlign='center';cx.font=`${Math.floor(cell*1.1)}px "IBM Plex Mono",monospace`;cx.fillText('Empty — nobody lives here now.',rx+rw/2,ry+rh/2);}
+  cx.textAlign='left';cx.textBaseline='alphabetic';
+}
 function venueSheet(nid,v){
   sheetKind=null;const n=NA(nid);if(!n||!v)return;const k=EKIND[v.kind]||EKIND.bar,own=P(v.owner);
   const regs=(v.regulars||[]).map(P).filter(q=>q&&isLive(q)).slice(0,8);
@@ -3108,6 +3233,7 @@ function venueSheet(nid,v){
   let h=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><h2 style="color:${k.ch==='♪'?'#e07ab8':k.ch==='$'?'#e9c46a':'#f0a838'}">${esc(v.name)}</h2><div class="hint">${esc(estabDesc(v))} in ${ncolLink(n)} · est. ${esc(since)}${v.shut?' · <span style="color:var(--bad)">closed</span>':''}</div></div><button id="x">Close</button></div>`;
   h+=`<div class="box">${own&&isLive(own)?`<b>Proprietor.</b> ${link(own.id)}`:'<b>Proprietor.</b> <span class="hint">nobody — looking for an owner</span>'}${v.prestige?` · <span class="hint">a name people know${v.prestige>3?' well':''}</span>`:''}</div>`;
   if(regs.length)h+=`<div style="margin:2px 0 8px"><span class="hint">Regulars:</span> ${regs.map(q=>link(q.id)).join(', ')}</div>`;
+  if(!v.shut){const ec=venueEcon(v,n);h+=`<div class="box" style="margin-top:4px"><b>The books.</b> Grosses ${ec.gross}c/wk · overhead ${ec.overhead}c · <span style="color:${ec.net>=0?'var(--good)':'var(--bad)'}">${ec.net>=0?'nets':'loses'} ${Math.abs(ec.net)}c/wk</span>${v.prestige?` · prestige ${Math.round(v.prestige)}`:''}</div>`;}
   if(!v.shut){const ins=whoInside(nid,v);h+=`<div class="box" style="margin-top:4px"><b>Here now.</b> ${ins.open?(ins.who.length?ins.who.map(q=>link(q.id)).join(', '):'a few quiet faces'):'<span class="hint">closed for the night — come back around midday or evening</span>'}</div>`;if(ins.open)h+=`<div class="bar" style="margin-top:6px"><button id="stepIn">Step inside</button></div>`;}
   h+=`<h3>Its story</h3>`;
   if(story.length)h+=story.map(s=>`<div class="ent"><span class="hint">${esc(dstr(s.d))}</span><br>${fmt(s.t)}</div>`).join('');
@@ -3122,7 +3248,7 @@ function identifyTile(n,x,y){if(x<0||y<0||x>=W||y>=H)return null;const ch=n.map[
   const b=n.bld.find(bb=>bb.x===x&&bb.y===y);
   if(b){const r=BT[b.type]&&BT[b.type].role,h=r&&n.roles[r]&&G.people[n.roles[r]];return {title:b.name[0].toUpperCase()+b.name.slice(1),body:(r?(r+': '+(h&&h.status==='here'?h.first+' '+h.last:'position vacant')):'a civic building')+(b.by&&P(b.by)?' · built by '+(P(b.by).first+' '+P(b.by).last):'')};}
   const hi=n.homes.findIndex(hh=>hh[0]===x&&hh[1]===y);
-  if(hi>=0){const res=[];for(const id of n.mem){const p=G.people[id];if(p&&p.status==='here'&&p.home===hi)res.push(p)}return {title:ch==='▒'?'An apartment block':'A house',ids:res.map(p=>p.id),body:res.length?'Home to '+res.length+' '+(res.length>1?'people':'person'):'Empty right now'};}
+  if(hi>=0){const res=[];for(const id of n.mem){const p=G.people[id];if(p&&p.status==='here'&&p.home===hi)res.push(p)}return {title:ch==='▒'?'An apartment block':'A house',ids:res.map(p=>p.id),home:hi,nid:n.id,body:res.length?'Home to '+res.length+' '+(res.length>1?'people':'person'):'Empty right now'};}
   return {title:GLYPH[ch]||'open ground',body:''};}
 function fateLine(p){if(!p)return'';
   if(p.status==='here'||p.status==='away')return 'still living'+(ageOf(p)?`, aged ${ageOf(p)}`:'');
