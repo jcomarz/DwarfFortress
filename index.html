@@ -850,25 +850,33 @@ function venueOf(p){ // the named establishment a person is currently out at, if
   return (n.estab||[]).find(e=>!e.shut&&e.x===t[0]&&e.y===t[1])||null;
 }
 function eachCity(f){for(const id of G.nids){const n=NA(id);if(n.empty)continue;N=n;if(!n.mem.length){n.empty=true;log(`The last light in ${nn(n)} went out. The city was abandoned.`,{w:1});continue}f()}N=null}
+// Walking is animated per real-time frame (not per hour tick): everyone moves at a steady pace in tiles/second, so a home→work→venue hop finishes in a second or two and the person is then planted where you can catch them, at any sim speed.
+const TPS=12;                                         // tiles a person covers per real second while walking
+function animateView(dt){
+  const v=G.view&&NA(G.view);if(!v||v.empty||G._bulk)return;
+  const h=G.tick%24,phase=h<7||h>=23?'home':h<17?'work':'eve',fast=speed>10;  // Faster/Blur: snap, don't animate
+  const budget0=fast?1e9:TPS*Math.min(dt,120)/1000;
+  const prevN=N;N=v;const _rs=G.rs;                   // view-only: keep off the canonical RNG stream
+  for(const p of here()){p.px=p.x;p.py=p.y;
+    if(p.phase!==phase){p.phase=phase;[p.gx,p.gy]=goal(p,phase);p.ix=null;p.iy=null;
+      if(fast){p.path=null;p.x=p.gx;p.y=p.gy;continue}
+      p.path=findPath(v,Math.round(p.x),Math.round(p.y),p.gx,p.gy);p.pi=0;if(!p.path){p.x=p.gx;p.y=p.gy}}
+    if(fast){p.x=p.gx;p.y=p.gy;continue}
+    if(p.path&&p.pi<p.path.length){let budget=budget0;
+      while(budget>1e-4&&p.path&&p.pi<p.path.length){const w=p.path[p.pi],dx=w[0]-p.x,dy=w[1]-p.y,d=Math.hypot(dx,dy);
+        if(d<=budget){p.x=w[0];p.y=w[1];p.pi++;budget-=d}else{p.x+=dx/d*budget;p.y+=dy/d*budget;budget=0}}}
+    else{ // arrived — out in the evening they mill so hangouts look alive; at work or asleep at home they stay put at the building
+      const social=phase==='eve'&&p.out,R=social?1.5:0.4;
+      if(p.ix==null||(Math.abs(p.x-p.ix)<.35&&Math.abs(p.y-p.iy)<.35&&chance(social?.3:.04))){p.ix=cl(p.gx+(rnd()*2-1)*R,0,W-1);p.iy=cl(p.gy+(rnd()*2-1)*R,0,H-1)}
+      const dx=p.ix-p.x,dy=p.iy-p.y,d=Math.hypot(dx,dy);if(d>1e-3){const adv=Math.min(d,budget0*.5);p.x+=dx/d*adv;p.y+=dy/d*adv}}
+  }
+  N=prevN;G.rs=_rs;
+}
 function step(){
   G.tick++;const h=G.tick%24,d=day();
   pumpInputs();
   if(h===0){eachCity(newDay);deepLifePass();soulArcPass();if(d%SD===0){worldSeason();reviveFallenAuto();if(d%YD)pruneRels()}if(d%YD===0){eraDrift();prune();captureCheckpoint()}}
-  const v=G.view&&NA(G.view);const _rsView=G.rs;   // isolate view/movement RNG from the canonical lockstep stream
-  if(v&&!v.empty){N=v;const phase=h<7||h>=23?'home':h<17?'work':'eve',canP=speed<=10&&!G._bulk;
-    for(const p of here()){p.px=p.x;p.py=p.y;
-      if(p.phase!==phase){p.phase=phase;[p.gx,p.gy]=goal(p,phase);p.ix=null;p.iy=null;if(canP){p.path=findPath(v,Math.round(p.x),Math.round(p.y),p.gx,p.gy);p.pi=0;if(!p.path){p.x=p.gx;p.y=p.gy}}else{p.path=null;p.x=p.gx;p.y=p.gy}}
-      if(p.path&&p.pi<p.path.length){const spd=WCOST[tile(Math.round(p.x),Math.round(p.y))]===1?5:3,w=p.path[p.pi],dx=w[0]-p.x,dy=w[1]-p.y,d=Math.hypot(dx,dy)||1;if(d<=spd){p.x=w[0];p.y=w[1];p.pi++}else{p.x+=dx/d*spd;p.y+=dy/d*spd}}
-      else if(!p.path){
-        if(!canP){p.x=p.gx;p.y=p.gy}
-        else if(Math.abs(p.x-p.gx)>1.6||Math.abs(p.y-p.gy)>1.6){p.x+=cl(p.gx-p.x,-4,4);p.y+=cl(p.gy-p.y,-4,4)}
-        else{ // arrived — out in the evening they mill so hangouts look alive; at work or asleep at home they stay put at the building
-          const social=phase==='eve'&&p.out,R=social?1.5:0.4,SP=social?1.4:0.45;
-          if(p.ix==null||(Math.abs(p.x-p.ix)<.35&&Math.abs(p.y-p.iy)<.35&&chance(social?.3:.06))){p.ix=cl(p.gx+(rnd()*2-1)*R,0,W-1);p.iy=cl(p.gy+(rnd()*2-1)*R,0,H-1)}
-          p.x+=cl(p.ix-p.x,-SP,SP);p.y+=cl(p.iy-p.y,-SP,SP)}
-      }}
-    N=null}
-  G.rs=_rsView;                                      // canonical RNG stream is view-independent
+  // movement is view-only and runs per animation frame (see animateView), decoupled from the hour tick so walking looks natural at any speed
   if(h===12)eachCity(work);
   if(h===20)eachCity(evening);
   if(h===23){eachCity(endDay);worldDay()}
@@ -2136,7 +2144,7 @@ function renderLocal(n,frac,now){
       cx.fillStyle=col;cx.fillRect(ex-cell*.3,ey+cell*.34,cell*.6,Math.max(1.5,cell*.1));
       if(showLab){cx.font=`600 ${Math.max(8,Math.floor(cell*.58))}px "IBM Plex Mono",monospace`;const tw=cx.measureText(v.name).width;cx.fillStyle='rgba(8,7,12,.78)';cx.fillRect(ex-tw/2-3,ey-cell*.92-7,tw+6,13);cx.fillStyle=col;cx.fillText(v.name,ex,ey-cell*.92)}}}
   cx.font=`600 ${Math.floor(cell*1.05)}px "IBM Plex Mono",monospace`;
-  const f=speed>40?1:frac,ppl=here(),many=ppl.length>400;
+  const f=1,ppl=here(),many=ppl.length>400;   // animateView already placed everyone at their exact per-frame position
   for(const p of ppl){
     const x=(p.px+(p.x-p.px)*f)*cell+cell/2,y=(p.py+(p.y-p.py)*f)*cell+cell/2;
     const col=colorBy==='clan'?ccol(C(p.clan)):colorBy==='magic'?(p.gift?'#c9a6ff':'#555'):p.hurt?'#ff9f9f':p.hex?'#7fffd4':p.mood>=30?'#a6e05a':p.mood>=-20?'#f2dc6b':'#ff7a6b';
@@ -3419,6 +3427,7 @@ function frame(now){
     acc+=dt/1000*speed;let k=0;const t0=performance.now();while(acc>=1&&k<400&&performance.now()-t0<40){step();acc--;k++}if(acc>=1)acc=0;
   }
   const v=G.view&&NA(G.view);if(v&&v.empty)toWorld();
+  if(!roomView)animateView(dt);
   if(roomView)renderRoom(now);else if(v&&!v.empty)renderLocal(v,acc,now);else renderWorld(now);
   if(now-lastUi>(speed>40?800:350)){lastUi=now;const h=G.tick%24;
     $('#vname').innerHTML=v?`<span style="color:${ncol(v)}">${v.sigil} ${esc(v.name)}</span>`:'The world';
