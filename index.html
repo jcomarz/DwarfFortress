@@ -1060,6 +1060,13 @@ function evening(){
   for(const a of here())if(!a.out)for(const id of a.children){const c=G.people[id];if(c&&c.status==='here'&&c.n===a.n&&!c.out&&chance(.12))interact(a,c,'home')}
   if(N.rough){const rx=N.rough[0],ry=N.rough[1],rr=N.rough[2],vs=N.P.spots['&'];for(const a of here()){if(!a.out||a.hurt||ageOf(a)<14)continue;const vv=vs[a.vt%vs.length];if(vv&&Math.hypot(vv[0]-rx,vv[1]-ry)<=rr&&chance(.0009*(role('warden')?.35:1)))mug(a)}}
 }
+function pushMem(p,wid,k,pos){if(!p||!wid)return;p.mem2=p.mem2||[];p.mem2.push({d:day(),w:wid,k,pos});if(p.mem2.length>10)p.mem2.shift()}
+function memFrame(v,m,lp){const o=P(m.w);if(!o)return '';const pr=pron(v);
+  const T={'clash|won':[`${o.first} started it, and ${pr.s} finished it.`,`${pr.S} gave as good as ${pr.s} got, and then some.`],
+    'clash|lost':[`${o.first} came at ${pr.o} out of nowhere.`,`${pr.S} came off worse, and still smarts over it.`],
+    'rift|sore':[`${o.first} said things ${pr.s} can't take back.`,`whatever ${o.first} claims, ${pr.s} knows who was really in the wrong.`],
+    'bond|warm':[`${o.first} was there when it counted.`,`that evening with ${o.first} meant more than ${pr.s} let on.`]};
+  const arr=T[(m.k||'')+'|'+(m.pos||'')];return arr?lp(arr):''}
 function interact(a,b,ctx){
   if(a===b||a.status!=='here'||b.status!=='here')return;
   if(a.vow&&a.vow.k==='revenge'&&a.vow.t===b.id)return duel(a,b);
@@ -1070,10 +1077,10 @@ function interact(a,b,ctx){
   const shared=a.like===b.like,clash=a.like===b.dislike||b.like===a.dislike;
   if(shared)v+=9;if(clash)v-=7;
   if(v>18){r.a+=3+rnd()*6;a.mood+=2;b.mood+=2;
-    if(chance(.03))log(shared?`${nm(a)} and ${nm(b)} talked until closing time about ${a.like}.`:pick([`${nm(a)} taught ${nm(b)} a card trick${a.gift?' that was not entirely a trick':''}.`,`${nm(a)} helped ${nm(b)} move flats.`,`${nm(a)} and ${nm(b)} sang karaoke until the bar threw them out.`,`${nm(a)} lent ${nm(b)} a book they never got back.`]),{m:1})}
+    if(chance(.03)){log(shared?`${nm(a)} and ${nm(b)} talked until closing time about ${a.like}.`:pick([`${nm(a)} taught ${nm(b)} a card trick${a.gift?' that was not entirely a trick':''}.`,`${nm(a)} helped ${nm(b)} move flats.`,`${nm(a)} and ${nm(b)} sang karaoke until the bar threw them out.`,`${nm(a)} lent ${nm(b)} a book they never got back.`]),{m:1});pushMem(a,b.id,'bond','warm');pushMem(b,a.id,'bond','warm')}}
   else if(v<-18){const f=(ctag(a,'feud')||ctag(b,'feud'))?1.3:1;r.a-=(4+rnd()*7)*f;a.mood-=3;b.mood-=3;
     if(chance(.04)&&day()-(r.lo||-1e9)>1.3*YD){r.lo=day();const deep=r.en||r.a<=-70;
-      log(deep?pick([`The feud between ${nm(a)} and ${nm(b)} flared up again — colder each time.`,`${nm(a)} and ${nm(b)} crossed paths, and neither pretended to be civil.`,`Old grievances between ${nm(a)} and ${nm(b)} surfaced once more.`]):clash?`${nm(a)} and ${nm(b)} fell out over ${a.like===b.dislike?a.like:b.like}.`:pick([`${nm(a)} and ${nm(b)} argued about rent until the whole bar was listening.`,`${nm(a)} posted something about ${nm(b)} that they later deleted.`,`${nm(a)} said something about ${cn(b.clan)} that ${nm(b)} will not repeat.`]),{m:1});}
+      log(deep?pick([`The feud between ${nm(a)} and ${nm(b)} flared up again — colder each time.`,`${nm(a)} and ${nm(b)} crossed paths, and neither pretended to be civil.`,`Old grievances between ${nm(a)} and ${nm(b)} surfaced once more.`]):clash?`${nm(a)} and ${nm(b)} fell out over ${a.like===b.dislike?a.like:b.like}.`:pick([`${nm(a)} and ${nm(b)} argued about rent until the whole bar was listening.`,`${nm(a)} posted something about ${nm(b)} that they later deleted.`,`${nm(a)} said something about ${cn(b.clan)} that ${nm(b)} will not repeat.`]),{m:1});pushMem(a,b.id,'rift','sore');pushMem(b,a.id,'rift','sore');}
     const bm=(law('duel')?1.6:1)*(law('calm')?.5:1)*((ctag(a,'riddle')||ctag(b,'riddle'))?.4:1);
     if(ctx==='bar'&&v<-32&&r.a<-35&&a.t.temper+b.t.temper>.4&&chance(.25*bm))fight(a,b);
     else if(a.gift&&a.t.kindness<-.3&&r.a<-50&&chance(.05))curse(a,b)}
@@ -1135,6 +1142,7 @@ function fight(a,b){
   }else{l.hurt=ri(2,8);l.mood-=20;w.mood+=5;const r=rel(w,l);r.fc=(r.fc||0)+1;
     if(day()-(r.fl||-1e9)>1.1*YD){r.fl=day();
       log(magic?`${nm(w)} and ${nm(l)} duelled in the alley behind the bar. ${nm(l)} lost, and spent a week growing back their eyebrows.`:brawlLine(w,l,r.fc),{m:1});
+      pushMem(w,l.id,'clash','won');pushMem(l,w.id,'clash','lost');
       if(magic&&chance(.25)){log(`The Concealment Office fined ${nm(w)} and ${nm(l)} for duelling where ordinary people could see.`,{m:1});w.mood-=10}}}
 }
 function exile(p,how='was run out of town'){
@@ -2888,11 +2896,16 @@ function otherEyes(p){
     else if(role==='child')view=lp([`${o.first} is still working out whether to be like ${p.first} or nothing like them.`,`To ${o.first}, ${p.first} is just... home, for better or worse.`]);
     else if(role==='parent')view=lp([`${o.first} still sees the child in ${p.first}, and always will.`,`${o.first} is proud of ${p.first}, though it doesn't always come out right.`]);
     else view=lp([`${o.first} thinks ${p.first} is good people, mostly.`,`${o.first} would have ${p.first}'s back in a pinch, and has.`,`${o.first} finds ${p.first} easier to be around than most.`]);
-    let reinterp='';const shared=(p.life||[]).filter(e=>e&&e.t&&e.d!=null&&e.t.indexOf('@'+o.id)>=0).sort((a,b)=>b.d-a.d)[0];
-    if(shared){const txt=shared.t.toLowerCase(),when=dstr(shared.d),neg=/fight|fell out|falling-out|argu|grudge|cold|couldn't take back|came off worse|rival|brawl/.test(txt),pos=/married|together|closer|kindness|fell into|easy rhythm|leaned on/.test(txt);
-      if(neg)reinterp=lp([` As for that business back in ${when} — ${o.first} remembers it differently, and not in ${p.first}'s favor.`,` ${o.first} still replays ${when}, and lands somewhere other than where ${p.first} does.`]);
-      else if(pos)reinterp=lp([` ${o.first} holds onto ${when} like it meant more than ${p.first} ever said aloud.`,` To ${o.first}, what happened in ${when} is a warmer memory than ${p.first} lets on.`]);
-      else reinterp=` ${o.first} was there for ${when}, and tells it with a few details ${p.first} leaves out.`;}
+    let reinterp='';
+    // concrete, stored memories — each side carries their own version of the same incident
+    const om=(o.mem2||[]).filter(m=>m.w===p.id).sort((a,b)=>b.d-a.d)[0],pm=(p.mem2||[]).filter(m=>m.w===o.id).sort((a,b)=>b.d-a.d)[0];
+    if(om){const ov=memFrame(o,om,lp);if(ov){reinterp=` On ${dstr(om.d)}, the way ${o.first} tells it: ${ov}`;
+      if(pm&&pm.pos!==om.pos&&Math.abs(pm.d-om.d)<=2*YD){const pv=memFrame(p,pm,lp);if(pv)reinterp+=` ${p.first} remembers it otherwise — ${pv}`;}}}
+    if(!reinterp){const shared=(p.life||[]).filter(e=>e&&e.t&&e.d!=null&&e.t.indexOf('@'+o.id)>=0).sort((a,b)=>b.d-a.d)[0];
+      if(shared){const txt=shared.t.toLowerCase(),when=dstr(shared.d),neg=/fight|fell out|falling-out|argu|grudge|cold|couldn't take back|came off worse|rival|brawl/.test(txt),pos=/married|together|closer|kindness|fell into|easy rhythm|leaned on/.test(txt);
+        if(neg)reinterp=lp([` As for that business back in ${when} — ${o.first} remembers it differently, and not in ${p.first}'s favor.`,` ${o.first} still replays ${when}, and lands somewhere other than where ${p.first} does.`]);
+        else if(pos)reinterp=lp([` ${o.first} holds onto ${when} like it meant more than ${p.first} ever said aloud.`,` To ${o.first}, what happened in ${when} is a warmer memory than ${p.first} lets on.`]);
+        else reinterp=` ${o.first} was there for ${when}, and tells it with a few details ${p.first} leaves out.`;}}
     blocks.push(`<div style="margin-bottom:6px"><b>Through ${link(o.id)}'s eyes.</b> ${esc(view+reinterp)}</div>`);}
   return blocks.join('');
 }
