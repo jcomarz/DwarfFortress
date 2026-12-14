@@ -844,6 +844,11 @@ function goal(p,phase){
   if(N.proj&&N.proj.lead===p.id)return near(N.proj.at);
   const s=wspots(p.ws);return spread(s[p.wk%s.length]||home,p);
 }
+function venueOf(p){ // the named establishment a person is currently out at, if any
+  if(!(p.phase==='eve'&&p.out))return null;const n=NA(p.n);if(!n||!n.P)return null;
+  const v=n.P.spots&&n.P.spots['&'];if(!v||!v.length)return null;const t=v[p.vt%v.length];if(!t)return null;
+  return (n.estab||[]).find(e=>!e.shut&&e.x===t[0]&&e.y===t[1])||null;
+}
 function eachCity(f){for(const id of G.nids){const n=NA(id);if(n.empty)continue;N=n;if(!n.mem.length){n.empty=true;log(`The last light in ${nn(n)} went out. The city was abandoned.`,{w:1});continue}f()}N=null}
 function step(){
   G.tick++;const h=G.tick%24,d=day();
@@ -2108,7 +2113,13 @@ function renderLocal(n,frac,now){
     for(const k in occ){const c2=occ[k],i=k.indexOf('|'),x=+k.slice(0,i),y=+k.slice(i+1),s=cell*(.3+Math.min(.18,c2*.025));
       cx.globalAlpha=Math.min(1,.5+c2*.13);cx.fillStyle='rgba(255,210,120,.92)';cx.fillRect(x*cell+cell/2-s/2,y*cell+cell/2-s/2,s,s)}
     cx.globalAlpha=1;}
-  cx.font=`600 ${Math.floor(cell*1.05)}px "IBM Plex Mono",monospace`;cx.textAlign='center';cx.textBaseline='middle';
+  cx.textAlign='center';cx.textBaseline='middle';
+  // named establishments — a colored underline marks them, and names appear when zoomed in, so each bar/shop is identifiable
+  if(n.estab){const showLab=cell>=13;
+    for(const v of n.estab){if(v.shut)continue;const k=EKIND[v.kind]||EKIND.bar,col=k.ch==='♪'?'#e07ab8':k.ch==='$'?'#e9c46a':'#f0a838',ex=v.x*cell+cell/2,ey=v.y*cell+cell/2;
+      cx.fillStyle=col;cx.fillRect(ex-cell*.3,ey+cell*.34,cell*.6,Math.max(1.5,cell*.1));
+      if(showLab){cx.font=`600 ${Math.max(8,Math.floor(cell*.58))}px "IBM Plex Mono",monospace`;const tw=cx.measureText(v.name).width;cx.fillStyle='rgba(8,7,12,.78)';cx.fillRect(ex-tw/2-3,ey-cell*.92-7,tw+6,13);cx.fillStyle=col;cx.fillText(v.name,ex,ey-cell*.92)}}}
+  cx.font=`600 ${Math.floor(cell*1.05)}px "IBM Plex Mono",monospace`;
   const f=speed>40?1:frac,ppl=here(),many=ppl.length>400;
   for(const p of ppl){
     const x=(p.px+(p.x-p.px)*f)*cell+cell/2,y=(p.py+(p.y-p.py)*f)*cell+cell/2;
@@ -2120,7 +2131,9 @@ function renderLocal(n,frac,now){
   }
   const target=sel&&typeof sel==='number'&&G.people[sel];
   if(target&&target.status==='here'&&target.n===n.id){const x=(target.px+(target.x-target.px)*f)*cell+cell/2,y=(target.py+(target.y-target.py)*f)*cell+cell/2,rr=cell*(1.2+.5*Math.sin(now/250));
-    cx.strokeStyle='#fff';cx.lineWidth=2;cx.beginPath();cx.arc(x,y,rr,0,7);cx.stroke()}
+    cx.strokeStyle='#fff';cx.lineWidth=2;cx.beginPath();cx.arc(x,y,rr,0,7);cx.stroke();
+    // name the very place the selected person is right now, so "out at the Greasy Spoon" is visible on the map
+    const ve=venueOf(target);if(ve){const ex=ve.x*cell+cell/2,ey=ve.y*cell+cell/2;cx.textAlign='center';cx.textBaseline='middle';cx.font=`700 ${Math.max(10,Math.floor(cell*.72))}px "IBM Plex Mono",monospace`;const tw=cx.measureText(ve.name).width;cx.fillStyle='rgba(8,7,12,.88)';cx.fillRect(ex-tw/2-4,ey-cell*1.35-8,tw+8,15);cx.fillStyle='#ffd98a';cx.fillText(ve.name,ex,ey-cell*1.35);cx.strokeStyle='#ffd98a';cx.lineWidth=1.5;cx.strokeRect(ve.x*cell+1,ve.y*cell+1,cell-2,cell-2)}}
   if(target&&target.status==='dead'){const k=Object.entries(n.graves).find(([,id])=>id===target.id);if(k){const [gx,gy]=k[0].split(',').map(Number);cx.strokeStyle='#fff';cx.lineWidth=2;cx.beginPath();cx.arc(gx*cell+cell/2,gy*cell+cell/2,cell*(1.2+.5*Math.sin(now/250)),0,7);cx.stroke()}}
   N=null;
 }
@@ -2753,7 +2766,7 @@ function sceneLine(p){
   const h=G.tick%24,a=ageOf(p),n=NA(p.n);
   if(h<6)return a<16?'Fast asleep':'Asleep, or trying to be';
   if(h<7||h>=23)return 'Home for the night';
-  if(p.phase==='eve'){if(p.out){const v=(n.venues&&n.venues[p.vt%n.venues.length])||'a bar';return 'Out at '+v}return 'A quiet night in'}
+  if(p.phase==='eve'){if(p.out){const ve=venueOf(p),v=ve?ve.name:((n.venues&&n.venues[p.vt%n.venues.length])||'a bar');return 'Out at '+v}return 'A quiet night in'}
   if(a<5)return 'Underfoot at home';
   return workScene(p);
 }
