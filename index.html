@@ -78,8 +78,8 @@ textarea{min-height:96px;font-size:14px}
 .hint{color:var(--dim);font-size:13px}
 .box{border:1px solid var(--line);border-radius:6px;padding:9px 10px;margin:8px 0;font-size:14px}
 .filter{display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:13px;color:var(--dim);flex-wrap:wrap}
-#sheet{position:fixed;inset:0;background:#000b;display:none;align-items:flex-end;justify-content:center;z-index:9}
-#sheet .card{background:var(--panel);border:1px solid var(--line);border-radius:14px 14px 0 0;width:min(720px,100%);max-height:92vh;min-height:40vh;overflow:auto;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px #000a}
+#sheet{position:fixed;inset:0;background:transparent;display:none;align-items:flex-end;justify-content:center;z-index:9;pointer-events:none}
+#sheet .card{background:var(--panel);border:1px solid var(--line);border-radius:14px 14px 0 0;width:min(720px,100%);max-height:62vh;min-height:40vh;overflow:auto;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px #000c;pointer-events:auto}
 #sheet .card::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 12px;flex:none}
 .card h2{margin:0;font-size:18px;color:var(--acc)}
 #sheet .card{font-size:13.5px}
@@ -857,9 +857,15 @@ function step(){
   const v=G.view&&NA(G.view);const _rsView=G.rs;   // isolate view/movement RNG from the canonical lockstep stream
   if(v&&!v.empty){N=v;const phase=h<7||h>=23?'home':h<17?'work':'eve',canP=speed<=10&&!G._bulk;
     for(const p of here()){p.px=p.x;p.py=p.y;
-      if(p.phase!==phase){p.phase=phase;[p.gx,p.gy]=goal(p,phase);if(canP){p.path=findPath(v,Math.round(p.x),Math.round(p.y),p.gx,p.gy);p.pi=0;if(!p.path){p.x=p.gx;p.y=p.gy}}else{p.path=null;p.x=p.gx;p.y=p.gy}}
+      if(p.phase!==phase){p.phase=phase;[p.gx,p.gy]=goal(p,phase);p.ix=null;p.iy=null;if(canP){p.path=findPath(v,Math.round(p.x),Math.round(p.y),p.gx,p.gy);p.pi=0;if(!p.path){p.x=p.gx;p.y=p.gy}}else{p.path=null;p.x=p.gx;p.y=p.gy}}
       if(p.path&&p.pi<p.path.length){const spd=WCOST[tile(Math.round(p.x),Math.round(p.y))]===1?5:3,w=p.path[p.pi],dx=w[0]-p.x,dy=w[1]-p.y,d=Math.hypot(dx,dy)||1;if(d<=spd){p.x=w[0];p.y=w[1];p.pi++}else{p.x+=dx/d*spd;p.y+=dy/d*spd}}
-      else if(!p.path){p.x+=cl(p.gx-p.x,-4,4);p.y+=cl(p.gy-p.y,-4,4)}}
+      else if(!p.path){
+        if(!canP){p.x=p.gx;p.y=p.gy}
+        else if(Math.abs(p.x-p.gx)>1.6||Math.abs(p.y-p.gy)>1.6){p.x+=cl(p.gx-p.x,-4,4);p.y+=cl(p.gy-p.y,-4,4)}
+        else{ // arrived — mill about near the spot so the crowd looks alive
+          if(p.ix==null||(Math.abs(p.x-p.ix)<.35&&Math.abs(p.y-p.iy)<.35&&chance(.3))){p.ix=cl(p.gx+(rnd()*2-1)*1.5,0,W-1);p.iy=cl(p.gy+(rnd()*2-1)*1.5,0,H-1)}
+          p.x+=cl(p.ix-p.x,-1.4,1.4);p.y+=cl(p.iy-p.y,-1.4,1.4)}
+      }}
     N=null}
   G.rs=_rsView;                                      // canonical RNG stream is view-independent
   if(h===12)eachCity(work);
@@ -2505,7 +2511,9 @@ function nationSheet(id){
   {let darm=0;const db=$('#disbandOne');if(db)db.onclick=()=>{if(!darm){darm=1;db.textContent='Tap again to confirm';setTimeout(()=>{darm=0;if($('#disbandOne'))$('#disbandOne').textContent='Disband '+n.name},2500);return}const made=disbandCity(n,null);if(G.view===id){G.view=null;N=null}save();G.dirty=true;const m=$('#disbandMsg');if(m)m.textContent=`${made} resident${made===1?'':'s'} are now refugees seeking asylum. Watch the chronicle.`;db.textContent='Disbanded';};}
   $('#delCity').onclick=()=>{if(delArm===id){deleteNation(id);delArm=null;closeSheet();toWorld();G.dirty=true;save()}else{delArm=id;nationSheet(id)}};
 }
-function openSheet(){const was=$('#sheet').style.display==='flex';$('#sheet').style.display='flex';$('#x').onclick=closeSheet;document.body.classList.add('sheet-open');if(!was)requestAnimationFrame(()=>{size();G.dirty=true})}
+function openSheet(){const was=$('#sheet').style.display==='flex';$('#sheet').style.display='flex';$('#x').onclick=closeSheet;document.body.classList.add('sheet-open');
+  if(innerWidth<900){const c=document.getElementById('cv');if(c)try{c.scrollIntoView({block:'start'})}catch(e){}}  // keep the map in view above the panel on mobile
+  if(!was)requestAnimationFrame(()=>{size();G.dirty=true})}
 function closeSheet(){$('#sheet').style.display='none';sheetKind=null;delArm=null;document.body.classList.remove('sheet-open');requestAnimationFrame(()=>{size();G.dirty=true})}
 function enter(id){const n=NA(id);if(!n||n.empty)return;G.view=id;N=n;const h=G.tick%24,phase=h<7||h>=23?'home':h<17?'work':'eve';const _rsE=G.rs;for(const p of here()){p.phase=phase;[p.gx,p.gy]=goal(p,phase);p.x=p.px=p.gx;p.y=p.py=p.gy}G.rs=_rsE;N=null;
   closeSheet();mapReset();size();chron='auto';G.dirty=true;$('#maphint').textContent='Tap a person, building, or any lot to identify it. Pinch to zoom, drag to pan.';ctrls()}
@@ -2513,7 +2521,7 @@ function toWorld(){G.view=null;mapReset();size();chron='auto';G.dirty=true;$('#m
 function pinPerson(id){const p=P(id);if(!p)return;const n=NA(p.n);sel=id;if(n&&!n.empty&&(isLive(p)||p.status==='dead')){enter(n.id);sel=id}else{toWorld();sel=id}closeSheet();window.scrollTo({top:0,behavior:'smooth'})}
 
 /* ---------- controls ---------- */
-const SPEEDS=[['Pause',0],['Watch',0.5],['Play',2],['Fast',10],['Faster',48],['Blur',240]];
+const SPEEDS=[['Pause',0],['Linger',0.2],['Watch',0.5],['Play',2],['Fast',10],['Faster',48],['Blur',240]];
 function ctrls(){const v=G.view&&NA(G.view);
   $('#speeds').innerHTML=SPEEDS.map(([l,s])=>`<button data-s="${s}" class="${s===speed?'on':''}">${l}</button>`).join('')+'<button id="yr">Skip a year</button>'+(v?'<button id="cb">Color: '+(colorBy==='clan'?'house':colorBy)+'</button><button id="keyBtn">Key</button><button id="wm">World map</button>':'');
   if(!vwOn&&!replayMode&&G.timeline&&G.timeline.length>1){$('#speeds').insertAdjacentHTML('beforeend','<button id="histBtn">⏪ History</button>');$('#histBtn').onclick=()=>{if(enterReplay()){replayLoad(0);renderTimebar()}}}
