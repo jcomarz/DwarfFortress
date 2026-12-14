@@ -2099,7 +2099,7 @@ function anniversaries(){
 
 /* ---------- render ---------- */
 const $=s=>document.querySelector(s),cv=$('#cv'),cx=cv.getContext('2d');
-let cell=12,off=null,offKey='',sel=null,pin=null,speed=2,acc=0,last=performance.now(),showDead=false,chron='auto',colorBy='mood',sheetKind=null,favOnly=false,delArm=null,_actHour=-1;
+let cell=12,off=null,offKey='',sel=null,pin=null,speed=2,acc=0,last=performance.now(),showDead=false,chron='auto',colorBy='mood',sheetKind=null,favOnly=false,delArm=null,_actHour=-1,roomView=null,roomHits=[];
 let NOW=0,lastAmbient=0,lastWander=0;const TRIPS=[],BATTLES=[];
 function tripAdd(fx,fy,tx,ty,hue,kind){if(G._bulk)return;TRIPS.push({ax:fx,ay:fy,bx:tx,by:ty,hue:hue==null?265:hue,kind:kind||'move',born:NOW,dur:kind==='wander'?5200:kind==='trek'?6000:4200});if(TRIPS.length>60)TRIPS.splice(0,TRIPS.length-60)}
 function battleAdd(ax,ay,bx,by,h1,h2){if(G._bulk)return;const mx=(ax+bx)/2,my=(ay+by)/2;BATTLES.push({x:mx,y:my,ax,ay,bx,by,h1,h2,born:NOW,dur:3600});if(BATTLES.length>24)BATTLES.splice(0,BATTLES.length-24)}
@@ -2517,7 +2517,7 @@ function openSheet(){const was=$('#sheet').style.display==='flex';$('#sheet').st
 function closeSheet(){$('#sheet').style.display='none';sheetKind=null;delArm=null;document.body.classList.remove('sheet-open');requestAnimationFrame(()=>{size();G.dirty=true})}
 function enter(id){const n=NA(id);if(!n||n.empty)return;G.view=id;N=n;const h=G.tick%24,phase=h<7||h>=23?'home':h<17?'work':'eve';const _rsE=G.rs;for(const p of here()){p.phase=phase;[p.gx,p.gy]=goal(p,phase);p.x=p.px=p.gx;p.y=p.py=p.gy}G.rs=_rsE;N=null;
   closeSheet();mapReset();size();chron='auto';G.dirty=true;$('#maphint').textContent='Tap a person, building, or any lot to identify it. Pinch to zoom, drag to pan.';ctrls()}
-function toWorld(){G.view=null;mapReset();size();chron='auto';G.dirty=true;$('#maphint').textContent='Tap a city to open it. Pinch to zoom, drag to pan.';ctrls()}
+function toWorld(){roomView=null;G.view=null;mapReset();size();chron='auto';G.dirty=true;$('#maphint').textContent='Tap a city to open it. Pinch to zoom, drag to pan.';ctrls()}
 function pinPerson(id){const p=P(id);if(!p)return;const n=NA(p.n);sel=id;if(n&&!n.empty&&(isLive(p)||p.status==='dead')){enter(n.id);sel=id}else{toWorld();sel=id}closeSheet();window.scrollTo({top:0,behavior:'smooth'})}
 
 /* ---------- controls ---------- */
@@ -2601,6 +2601,9 @@ let redrawArm=0;$('#redrawAll').onclick=()=>{
 };
 cv.addEventListener('click',e=>{
   if(mapMoved){mapMoved=false;return}                 // the gesture was a pan/pinch, not a tap
+  if(roomView){const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*(W*cell),py=(e.clientY-r.top)/r.height*(H*cell);
+    let hit=null,hd=cell*1.9;for(const hh of roomHits){const d=Math.hypot(hh.x-px,hh.y-py);if(d<hd){hd=d;hit=hh}}
+    if(hit){sheetKind=['p',hit.id];legend(hit.id);return}exitRoom();return}
   if(replayState){closeReplay();return}
   const [w0,h0]=dims(),r=cv.getBoundingClientRect(),tx=(e.clientX-r.left)/r.width*w0-.5,ty=(e.clientY-r.top)/r.height*h0-.5;
   const v=G.view&&NA(G.view);
@@ -3049,6 +3052,44 @@ function whoInside(nid,v){const n=NA(nid);if(!n||v.shut)return{open:false,who:[]
   return{open:true,who:here2.slice(0,7)};}
 function venuesOf(id){const n=NA(id);return n&&n.estab?n.estab:[]}
 function myVenues(p){const n=NA(p.n);return n&&n.estab?n.estab.filter(v=>v.owner===p.id&&!v.shut):[]}
+function roundRectP(c,x,y,w,h,r){if(c.roundRect){c.beginPath();c.roundRect(x,y,w,h,r)}else{c.beginPath();c.rect(x,y,w,h)}}
+function enterRoom(nid,v){roomView={nid,v};closeSheet();mapZoom=1;mapPanX=0;mapPanY=0;mapApply();G.dirty=true;}
+function exitRoom(){roomView=null;G.dirty=true;}
+function renderRoom(now){
+  const rv=roomView;if(!rv)return;const n=NA(rv.nid),v=rv.v;if(!n||!v){roomView=null;return}
+  const RW=W*cell,RH=H*cell,k=EKIND[v.kind]||EKIND.bar,acc=k.ch==='♪'?'#e07ab8':k.ch==='$'?'#e9c46a':'#f0a838';
+  cx.clearRect(0,0,RW,RH);cx.fillStyle='#07060b';cx.fillRect(0,0,RW,RH);
+  // header above the room
+  cx.textAlign='left';cx.textBaseline='alphabetic';cx.fillStyle=acc;cx.font=`700 ${Math.floor(cell*1.6)}px "IBM Plex Mono",monospace`;
+  const mx=Math.max(14,RW*0.05);cx.fillText(v.name,mx,Math.floor(cell*2));
+  const occ=whoInside(rv.nid,v),hh=G.tick%24;
+  cx.fillStyle='#8a8594';cx.font=`${Math.floor(cell)}px "IBM Plex Mono",monospace`;cx.fillText(`${estabDesc(v)} · ${String(hh).padStart(2,'0')}:00 · ${occ.open?occ.who.length+' inside':'closed now'}`,mx,Math.floor(cell*3.2));
+  cx.textAlign='right';cx.fillStyle=acc;cx.fillText('tap to step out ↩',RW-mx,Math.floor(cell*2));cx.textAlign='left';
+  // the room
+  const pad=Math.max(18,RW*0.05),ry=Math.floor(cell*4),rx=pad,rw=RW-pad*2,rh=RH-ry-pad;
+  cx.fillStyle='#110d16';roundRectP(cx,rx,ry,rw,rh,16);cx.fill();cx.strokeStyle=acc+'44';cx.lineWidth=2;cx.stroke();
+  roomHits=[];
+  if(!occ.open){cx.fillStyle='#6a6575';cx.textAlign='center';cx.font=`${Math.floor(cell*1.1)}px "IBM Plex Mono",monospace`;cx.fillText('Dark and locked — come back around midday or evening.',rx+rw/2,ry+rh/2);cx.textAlign='left';return}
+  // furniture by kind
+  const barY=ry+rh*0.15;
+  if(v.kind==='music'){cx.fillStyle=acc+'33';roundRectP(cx,rx+rw*0.3,ry+10,rw*0.4,rh*0.12,6);cx.fill();cx.fillStyle=acc;cx.textAlign='center';cx.font=`${Math.floor(cell*0.95)}px "IBM Plex Mono",monospace`;cx.fillText('♪ stage ♪',rx+rw/2,ry+10+rh*0.08);cx.textAlign='left';}
+  else if(v.kind==='shop'){cx.fillStyle='#1b1622';for(let i=0;i<3;i++)cx.fillRect(rx+rw*(0.18+i*0.3),ry+rh*0.1,rw*0.08,rh*0.6);}
+  else{cx.fillStyle=acc+'22';roundRectP(cx,rx+rw*0.1,barY,rw*0.8,rh*0.1,6);cx.fill();cx.strokeStyle=acc+'55';cx.lineWidth=1.5;cx.stroke();}
+  cx.fillStyle='#1a1522';for(let i=0;i<4;i++){cx.beginPath();cx.arc(rx+rw*(0.22+0.19*i),ry+rh*0.62,cell*0.9,0,7);cx.fill();}
+  // occupants milling and chatting
+  const who=occ.who.slice(0,24),own=P(v.owner);cx.textBaseline='middle';const pos=[];
+  for(let i=0;i<who.length;i++){const q=who[i],seed=mb(xmur3('room'+v.name+q.id)()),isOwner=own&&q.id===own.id;
+    let bx,by;if(isOwner){bx=rx+rw*0.5;by=barY+cell*0.1}else{bx=rx+rw*(0.12+seed()*0.76);by=ry+rh*(0.34+seed()*0.56)}
+    pos.push([bx+Math.sin(now/900+i*1.7)*cell*0.7,by+Math.cos(now/1100+i*2.1)*cell*0.6,q,isOwner]);}
+  cx.strokeStyle='#ffffff16';cx.lineWidth=1;
+  for(let i=0;i<pos.length;i++)for(let j=i+1;j<pos.length;j++){const d=Math.hypot(pos[i][0]-pos[j][0],pos[i][1]-pos[j][1]);if(d<cell*3){cx.beginPath();cx.moveTo(pos[i][0],pos[i][1]);cx.lineTo(pos[j][0],pos[j][1]);cx.stroke();}}
+  cx.textAlign='center';
+  for(const [wx,wy,q,isOwner] of pos){const col=isOwner?acc:(q.mood>25?'#8ddf9f':q.mood<-25?'#e58f8f':'#cfcadb');
+    cx.fillStyle=col;cx.font=`700 ${Math.floor(cell*1.5)}px "IBM Plex Mono",monospace`;cx.fillText(isOwner?'☗':'☻',wx,wy);
+    cx.fillStyle='#b9b4c4';cx.font=`${Math.floor(cell*0.78)}px "IBM Plex Mono",monospace`;cx.fillText(q.first,wx,wy+cell*1.25);
+    roomHits.push({id:q.id,x:wx,y:wy});}
+  cx.textAlign='left';cx.textBaseline='alphabetic';
+}
 function venueSheet(nid,v){
   sheetKind=null;const n=NA(nid);if(!n||!v)return;const k=EKIND[v.kind]||EKIND.bar,own=P(v.owner);
   const regs=(v.regulars||[]).map(P).filter(q=>q&&isLive(q)).slice(0,8);
@@ -3057,12 +3098,12 @@ function venueSheet(nid,v){
   let h=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div><h2 style="color:${k.ch==='♪'?'#e07ab8':k.ch==='$'?'#e9c46a':'#f0a838'}">${esc(v.name)}</h2><div class="hint">${esc(estabDesc(v))} in ${ncolLink(n)} · est. ${esc(since)}${v.shut?' · <span style="color:var(--bad)">closed</span>':''}</div></div><button id="x">Close</button></div>`;
   h+=`<div class="box">${own&&isLive(own)?`<b>Proprietor.</b> ${link(own.id)}`:'<b>Proprietor.</b> <span class="hint">nobody — looking for an owner</span>'}${v.prestige?` · <span class="hint">a name people know${v.prestige>3?' well':''}</span>`:''}</div>`;
   if(regs.length)h+=`<div style="margin:2px 0 8px"><span class="hint">Regulars:</span> ${regs.map(q=>link(q.id)).join(', ')}</div>`;
-  if(!v.shut){const ins=whoInside(nid,v);h+=`<div class="box" style="margin-top:4px"><b>Here now.</b> ${ins.open?(ins.who.length?ins.who.map(q=>link(q.id)).join(', '):'a few quiet faces'):'<span class="hint">closed for the night — come back around midday or evening</span>'}</div>`;}
+  if(!v.shut){const ins=whoInside(nid,v);h+=`<div class="box" style="margin-top:4px"><b>Here now.</b> ${ins.open?(ins.who.length?ins.who.map(q=>link(q.id)).join(', '):'a few quiet faces'):'<span class="hint">closed for the night — come back around midday or evening</span>'}</div>`;if(ins.open)h+=`<div class="bar" style="margin-top:6px"><button id="stepIn">Step inside</button></div>`;}
   h+=`<h3>Its story</h3>`;
   if(story.length)h+=story.map(s=>`<div class="ent"><span class="hint">${esc(dstr(s.d))}</span><br>${fmt(s.t)}</div>`).join('');
   else h+=`<div class="hint">Quiet so far. Give it time — stories gather here.</div>`;
   h+=`<div class="bar" style="margin-top:12px"><button data-nation="${nid}">← Back to ${esc(n.name)}</button></div>`;
-  $('#card').innerHTML=h;openSheet();
+  $('#card').innerHTML=h;if($('#stepIn'))$('#stepIn').onclick=()=>enterRoom(nid,v);openSheet();
 }
 function ncolLink(n){return `<a class="na" data-nation="${n.id}" style="color:${ncol(n)}">${n.sigil} ${esc(n.name)}</a>`}
 function identifyTile(n,x,y){if(x<0||y<0||x>=W||y>=H)return null;const ch=n.map[y]&&n.map[y][x];if(!ch)return null;
@@ -3376,7 +3417,7 @@ function frame(now){
     acc+=dt/1000*speed;let k=0;const t0=performance.now();while(acc>=1&&k<400&&performance.now()-t0<40){step();acc--;k++}if(acc>=1)acc=0;
   }
   const v=G.view&&NA(G.view);if(v&&v.empty)toWorld();
-  if(v&&!v.empty)renderLocal(v,acc,now);else renderWorld(now);
+  if(roomView)renderRoom(now);else if(v&&!v.empty)renderLocal(v,acc,now);else renderWorld(now);
   if(now-lastUi>(speed>40?800:350)){lastUi=now;const h=G.tick%24;
     $('#vname').innerHTML=v?`<span style="color:${ncol(v)}">${v.sigil} ${esc(v.name)}</span>`:'The world';
     $('#date').textContent=`${dstr(day())} · ${String(h).padStart(2,'0')}:00 · `+(v?`${v.mem.length} people`:`${nations().filter(alive).length} cities`)+` · ${G.era.name}`;
