@@ -1261,16 +1261,27 @@ function reincarnate(p){
   if(G.aftermath&&G.aftermath[p.id]){delete G.aftermath[p.id];if(G.aftIds){const ai=G.aftIds.indexOf(p.id);if(ai>=0)G.aftIds.splice(ai,1)}}
   p.lifeNo=(p.lifeNo||1)+1;p.life=[];p.title=null;p.vow=null;delete p.beast;p.hex=0;p.soulArc={decided:false};   // reborn as an ordinary citizen, a clean slate — with a choice ahead
   if(p.t){const rr=mb(xmur3(p.key+'|life'+p.lifeNo)());for(const k in p.t)p.t[k]=cl(p.t[k]*0.45+(rr()*2-1)*0.55,-1,1);}  // same soul, a new temperament each life — so some lives chase power, some don't
-  p.born=day()-ri(18,24)*YD;                                      // a genuine new lifetime: reborn young, not elderly
+  p.born=day();                                                  // reborn a newborn — the soul must grow up before its choice can surface (soulArcPass gates on age>=18)
   if(p.spouse){const sp0=G.people[p.spouse];if(sp0&&sp0.spouse===p.id)sp0.spouse=null;p.spouse=null}  // the old bond doesn't carry over
-  p.status='here';p.endDay=null;p.cause=null;p.hurt=0;if((p.mood||0)<10)p.mood=10;
+  p.status='here';p.endDay=null;p.cause=null;p.hurt=0;p.mood=12;p.role=null;p.career=null;p.fame=0;p.money=0;p.housing=0;p.owns=[];p.body=null;p.pet=null;p.like=p.like;  // a child's blank slate
+  p.sk={};for(const s of SK)p.sk[s]=0;if(p.gift)p.sk.arcana=2+Math.floor(mb(xmur3(p.key+'|arc'+p.lifeNo)())()*4);
   for(const k in (n.graves||{}))if(n.graves[k]===p.id){const[gx,gy]=k.split(',').map(Number);if(tile(gx,gy)==='+')setTile(gx,gy,'_');delete n.graves[k]}
   if(n.mem.indexOf(p.id)<0)addMem(p,n);
-  p.home=newHome();const h=n.homes[p.home];if(h){p.x=p.px=p.gx=h[0];p.y=p.py=p.gy=h[1]}
-  try{assignSpots(p)}catch(e){}
+  // taken in by a household — a married couple if the city has one, otherwise a single guardian
+  const adults=here().filter(q=>q.id!==p.id&&isLive(q)&&ageOf(q)>=22&&ageOf(q)<58);
+  const couples=adults.filter(q=>q.spouse&&G.people[q.spouse]&&G.people[q.spouse].status==='here'&&ageOf(G.people[q.spouse])<62);
+  let pa=null,pb=null;
+  if(couples.length){pa=pick(couples);pb=G.people[pa.spouse]}else if(adults.length){pa=pick(adults)}
+  p.parents=[];
+  if(pa){p.parents.push(pa.id);if(!pa.children.includes(p.id))pa.children.push(p.id);try{rel(pa,p).a=70}catch(e){}pa.mood=cl((pa.mood||0)+18,-100,100);if(pa.home!=null)p.home=pa.home}
+  if(pb){p.parents.push(pb.id);if(!pb.children.includes(p.id))pb.children.push(p.id);try{rel(pb,p).a=70}catch(e){}pb.mood=cl((pb.mood||0)+18,-100,100)}
+  if(p.home==null||!n.homes[p.home]){p.home=newHome()}
+  const h=n.homes[p.home];if(h){p.x=p.px=p.gx=h[0];p.y=p.py=p.gy=h[1]}p.phase='';p.path=null;
+  try{assignJob(p)}catch(e){}try{assignSpots(p)}catch(e){}
   G.keyIdx[p.key]=p.id;const f=n.founder&&P(n.founder);if(!f||!isLive(f))n.founder=p.id;
   recentPush(p.id);
-  log(`${nm(p)} was born again in ${nn(n)}, the ${ord(p.lifeNo)} life of a founder's soul — the line endures.`,{w:1,k:'rebirth',cast:[p.id]});
+  const fam=pa&&pb?`${nm(pa)} and ${nm(pb)} took the baby in`:pa?`${nm(pa)} took the baby in`:`the city took the baby in`;
+  log(`A child born in ${nn(n)} carries the soul that founded it — the ${ord(p.lifeNo)} life of a founder's line. ${fam}, with no idea what sleeps inside the child.`,{w:1,k:'rebirth',cast:[p.id]});
   N=prev;return p;
 }
 function fallenFounders(){const out=[],seen=new Set();for(const key in (G.keyIdx||{})){if(seen.has(key))continue;seen.add(key);const cur=P(G.keyIdx[key]);if(cur&&cur.status!=='here'&&cur.status!=='away')out.push(cur)}return out}
@@ -2520,7 +2531,7 @@ function legend(id){
   <div class="hint">${n?fmt(nn(n))+(n.ruler===id?' (mayor)':n.founder===id?' (founder)':'')+' · ':''}${c?fmt(cn(c.key))+' · ':''}Born ${dstr(p.born)}${p.lifeNo>1?' · '+ord(p.lifeNo)+' life':''}${p.lifeNo>1&&p.soulArc&&p.soulArc.decided?' · '+(p.soulArc.path==='power'?(p.soulArc.fulfilled?'reclaimed the founder’s seat':'chasing the founder’s seat'):'walking their own path'):''}<br>${st}${isLive(p)&&p.arc&&arcLabel(p.arc)?`<br><span class="hint">Right now: ${esc(arcLabel(p.arc))}</span>`:''}</div>
   ${p.code?`<div class="hint">ID ${esc(p.code)}${p.wave?' · '+esc(dlabel(p.wave))+' wave':' · founder'} · born ${p.bm?['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][p.bm]+' ':''}${p.by}</div>`:p.cid?`<div class="hint">Citizen ${p.cid} · ${esc(dlabel(p.wave))} wave</div>`:''}</div><button id="x">Close</button></div>
   <div class="bar"><button data-pin="${id}">Show on map</button><button id="favBtn">${p.fav?'★ Favorited':'☆ Favorite'}</button>${!vwOn&&isLive(p)?`<button id="sexM" class="${p.sex==='M'?'on':''}">♂ Male</button><button id="sexF" class="${p.sex==='F'?'on':''}">♀ Female</button>`:''}</div>
-  ${p.status==='here'&&n&&G.view===p.n?(()=>{const ve=venueOf(p);return ve?`<div class="bar"><button id="goVenue">↪ Step into ${esc(ve.name)}</button></div>`:''})():''}
+  ${p.status==='here'&&n?(()=>{const ve=venueOf(p);let s='';if(ve)s+=`<button id="goVenue">↪ Step into ${esc(ve.name)}</button>`;if(p.home!=null)s+=`<button id="goHome">⌂ Visit their home</button>`;return s?`<div class="bar">${s}</div>`:''})():''}
   ${!vwOn&&isLive(p)?`<div class="bar"><input type="text" id="renFirst" value="${esc(p.first)}" style="flex:1;min-width:90px" placeholder="First"><input type="text" id="renLast" value="${esc(p.last)}" style="flex:1;min-width:90px" placeholder="Last"><button id="renGo">Rename</button></div>`:''}
   ${p.beast?`<div class="box" style="border-left:3px solid var(--arc)"><b>Transformed.</b> Currently living as a ${esc(p.beast.kind)}${p.beast.by&&P(p.beast.by)?` — ${p.beast.until?'a prank':'a curse'} by ${link(p.beast.by)}`:''}.${p.beast.until?` Should wear off around ${esc(dstr(p.beast.until))}.`:' No one has managed to turn them back.'}</div>`:''}
   ${p.status==='refugee'?`<div class="box" style="border-left:3px solid var(--bad)"><b>Refugee.</b> Fled ${(()=>{const f=NA(p.refFrom);return f?fmt(nn(f.id)):'a fallen city'})()} and is seeking a new home${p.refugee&&p.refugee.tries?` — turned away ${p.refugee.tries} time${p.refugee.tries===1?'':'s'} so far`:''}.</div>`:''}
