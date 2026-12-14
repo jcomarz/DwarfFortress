@@ -1546,10 +1546,11 @@ function threat(){
   if(!def.length)return;
   const str=def.reduce((t,p)=>t+p.t.bravery+1+(p.gift?(p.sk.arcana||0)/5:0)+rnd()*1.5+(ctag(p,'hunt')?.5:0),0)+(w?2:0)+(law('watch')?1:0),danger=2+rnd()*5;
   const [hero,...rest]=def;
-  if(str>danger){log(`${K} — until ${nm(hero)}${rest.length?` and ${rest.slice(0,2).map(nm).join(' and ')}`:''} stopped it. The Concealment Office told the papers it was a burst water main.`);
+  if(str>danger){log(`${K} — until ${nm(hero)}${rest.length?` and ${rest.slice(0,2).map(nm).join(' and ')}`:''} stopped it. ${pick(COVERS)}`);
     setTitle(hero,k[1]);for(const p of here())p.mood+=6;N.prestige+=2}
   else{log(`${K}. ${def.slice(0,3).map(nm).join(', ')} tried to stop it and failed.`);const v=pick(def);if(chance(.3))die(v,k[2]);else{v.hurt=ri(5,15)}for(const p of here())p.mood-=12}
 }
+const COVERS=['The Concealment Office told the papers it was a burst water main.','The Concealment Office blamed a gas leak and sent everyone home.','Officials called it a transformer fire and cordoned off the block.','The papers ran it as a sinkhole from old mine works.','A memory-wipe team reached the witnesses before the clips could spread.','The Concealment Office chalked it up to fireworks stored badly.','It went down in the record as a chemical spill from a passing truck.','A convenient power cut gave the cleanup crews their cover.','The official line was a ruptured steam pipe under the street.','They called it a weather balloon and dared anyone to argue.','The Concealment Office filed it as a staged film shoot nobody remembered permitting.','Word went out that it was just a drill, and most people believed it.'];
 const GLYPH={'·':'a street','═':'a main avenue','║':'a main avenue','╬':'a crossroads','=':'a bridge','.':'a vacant lot',',':'scrubby ground',"'":'rough ground','≈':'water','^':'rocky hills','⌂':'a house','▒':'an apartment block','▓':'an office / tech block','$':'a market & shops','&':'a café-bar / town center','♪':'a music venue','✚':'the hospital','¶':'the school','✦':'the Arcane Annex','≡':'the library','▲':'the watchhouse (police)','Θ':'the stadium','Π':'the museum','~':'the bathhouse','☾':'the observatory','Ω':'a monument','♣':'a park','♠':'parkland','_':'the cemetery','+':'a grave','#':'a building going up','%':'burned-out rubble'};
 function nearWater(n,x,y){for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const c=n.map[y+dy]&&n.map[y+dy][x+dx];if(c==='≈'||c==='~')return true}return false}
 function destroyBuilding(b,how){const i=N.bld.indexOf(b);if(i<0)return;N.bld.splice(i,1);setTile(b.x,b.y,'%');N.rubble=N.rubble||[];N.rubble.push([b.x,b.y,day()]);
@@ -2516,7 +2517,7 @@ function treeHTML(p){
   out.push(`${link(p.id)}${p.spouse?' ⚭ '+link(p.spouse):''}`);descTree(p,'',1,out);
   return `<div class="tree">${out.join('\n')}</div>`;
 }
-let legOpen=new Set((typeof matchMedia!=='undefined'&&matchMedia('(min-width:900px)').matches)?['temperament','career','family','skills','bonds','owns','aftermath','life']:['temperament','career','aftermath']);
+let legOpen=new Set((typeof matchMedia!=='undefined'&&matchMedia('(min-width:900px)').matches)?['temperament','career','haunts','family','skills','bonds','owns','aftermath','life']:['temperament','career','haunts','aftermath']);
 function secHTML(k,t,body){return `<div class="sh" data-sec="${k}">${legOpen.has(k)?'\u25be':'\u25b8'} ${t}</div>${legOpen.has(k)?'<div class="secb">'+body+'</div>':''}`}
 function liveActHTML(p){const comp=companionsNow(p);return `${focusNarrative(p)}${comp.length?`<div class="hint" style="margin-top:5px">With ${comp.map(q=>link(q.id)).join(', ')} · lives ${esc(neighborhood(p))}</div>`:`<div class="hint" style="margin-top:5px">Lives ${esc(neighborhood(p))}</div>`}`}
 function legend(id){
@@ -2546,6 +2547,10 @@ function legend(id){
       +`<div style="margin-top:4px">Owns: ${pi.length?pi.map(i=>esc(i.name)).join(', '):'little to their name'}.</div>`
       +`<div class="hint" style="margin-top:3px">Personal worth ≈ ${personalWorth(p)}c · household worth ≈ ${homeWorth(p.n,p.home)}c</div>`
       +`<div class="bar" style="margin-top:6px"><button id="goHome2">⌂ Step into their home</button></div>`})()):''}
+  ${p.status==='here'&&n?(()=>{const own=myVenues(p),reg=(n.estab||[]).filter(v=>!v.shut&&(v.regulars||[]).includes(id)&&v.owner!==id),ve=venueOf(p);if(!own.length&&!reg.length&&!ve)return '';
+    const vl=v=>{const i=(n.estab||[]).indexOf(v);const k=EKIND[v.kind]||EKIND.bar;return `<a class="nm" data-venue="${n.id}|${i}" style="color:${k.ch==='♪'?'#e07ab8':k.ch==='$'?'#e9c46a':'#f0a838'}">${esc(v.name)}</a>`};
+    let s='';if(ve&&!own.includes(ve)&&!reg.includes(ve))s+=`<div>At ${vl(ve)} right now.</div>`;if(own.length)s+=`<div>Runs ${own.map(vl).join(', ')}.</div>`;if(reg.length)s+=`<div>A regular at ${reg.map(vl).join(', ')}.</div>`;
+    return secHTML('haunts','Haunts &amp; business',s)})():''}
   ${secHTML('family','Family tree',treeHTML(p))}
   ${p.sk?secHTML('skills','Skills',SK.concat(p.gift?['arcana']:[]).map(sk2=>`<div class="meter"><span style="width:84px">${sk2}</span><i><span style="left:0;width:${Math.min(100,skill(p,sk2)*6)}%${sk2==='arcana'?';background:var(--arc)':''}"></span></i>${Math.floor(skill(p,sk2))}</div>`).join('')):''}
   ${rels.length?secHTML('bonds','People in their life',rels.slice(0,12).map(([q,r])=>`<div>${link(q.id)} <span class="hint">${lbl(r)}${q.status!=='here'?' (gone)':''}</span></div>`).join('')):''}
@@ -3212,10 +3217,11 @@ function renderRoom(now){
     roomHits.push({id:q.id,x:wx,y:wy});}
   cx.textAlign='left';cx.textBaseline='alphabetic';
 }
+const BELONG_ICON={kicks:'#8ddf9f',car:'#9ad0ff',watch:'#e9c46a',lux:'#f0a838',jewel:'#e07ab8',heir:'#c9a6ff',instr:'#e07ab8',tool:'#9fb0c4'};
 function renderHome(now){
   const rv=roomView;if(!rv)return;const n=NA(rv.nid),hi=rv.hi;if(!n){roomView=null;return}
-  const res=homeResidents(rv.nid,hi),tier=homeTier(rv.nid,hi),furn=homeFurniture(tier),worth=homeWorth(rv.nid,hi),hh=G.tick%24;
-  const acc='#9ad0ff',homeNow=hh<7||hh>=23;   // who's actually in: at night everyone, by day only those whose phase is home
+  const res=homeResidents(rv.nid,hi),tier=homeTier(rv.nid,hi),furn=homeFurniture(tier),has=new Set(furn.map(f=>f.k)),worth=homeWorth(rv.nid,hi),hh=G.tick%24;
+  const acc='#9ad0ff',homeNow=hh<7||hh>=23;
   const inNow=res.filter(p=>homeNow||p.phase==='home'||p.hurt>0);
   const surname=res.length?res[0].last:'the';
   const RW=W*cell,RH=H*cell;
@@ -3227,26 +3233,67 @@ function renderHome(now){
   cx.fillText(`${HOUSES[tier]||HOUSES[0]} in ${n.name} · ${res.length} live here · worth ≈ ${worth}c`,mx,Math.floor(cell*3.2));
   cx.textAlign='right';cx.fillStyle=acc;cx.fillText('tap to step out ↩',RW-mx,Math.floor(cell*2));cx.textAlign='left';
   const pad=Math.max(18,RW*0.05),ry=Math.floor(cell*4),rx=pad,rw=RW-pad*2,rh=RH-ry-pad;
-  cx.fillStyle='#0f1016';roundRectP(cx,rx,ry,rw,rh,16);cx.fill();cx.strokeStyle=acc+'44';cx.lineWidth=2;cx.stroke();
   roomHits=[];
-  // furniture laid out around the walls, labelled — the "arrangement"
-  const slots=[[.12,.16],[.30,.12],[.52,.12],[.72,.14],[.88,.20],[.90,.42],[.88,.66],[.72,.82],[.5,.85],[.28,.84],[.12,.74],[.1,.46],[.3,.3],[.68,.3],[.5,.3],[.68,.6],[.3,.6],[.5,.6]];
-  cx.textBaseline='middle';
-  for(let i=0;i<furn.length&&i<slots.length;i++){const f=furn[i],fx=rx+rw*slots[i][0],fy=ry+rh*slots[i][1],fw=cell*2.4,fh=cell*1.4;
-    cx.fillStyle='#1b2130';roundRectP(cx,fx-fw/2,fy-fh/2,fw,fh,5);cx.fill();cx.strokeStyle='#2e3850';cx.lineWidth=1;cx.stroke();
-    cx.fillStyle='#8fa6c8';cx.textAlign='center';cx.font=`${Math.max(8,Math.floor(cell*0.62))}px "IBM Plex Mono",monospace`;
-    const lab=f.name.replace(/^an? /,'');cx.fillText(lab.length>12?lab.slice(0,11)+'…':lab,fx,fy);}
-  // residents milling in the middle; those out right now are dimmed near the door
-  const mid=res.slice(0,16),posns=[];
-  for(let i=0;i<mid.length;i++){const q=mid[i],sd=mb(xmur3('home'+hi+q.id)()),here_=inNow.includes(q),kid=ageOf(q)<18;
-    const bx=rx+rw*(0.34+sd()*0.32),by=ry+rh*(0.42+sd()*0.26);
-    posns.push([bx+Math.sin(now/950+i*1.6)*cell*0.5,by+Math.cos(now/1150+i*2)*cell*0.45,q,here_,kid]);}
-  cx.textAlign='center';
+  // gather the household's personal belongings for the shelf (rare shoes, cars, jewelry, instruments…)
+  const belong=[],seen=new Set();for(const q of res)for(const it of personalItems(q)){if(it.k==='coin')continue;if(seen.has(it.name))continue;seen.add(it.name);belong.push(it)}
+  const shelfH=belong.length?Math.max(cell*3.2,rh*0.2):cell*0.4;
+  // ---- room shell: walls + wooden floor ----
+  cx.save();roundRectP(cx,rx,ry,rw,rh,16);cx.clip();
+  cx.fillStyle='#19141b';cx.fillRect(rx,ry,rw,rh);
+  cx.strokeStyle='#ffffff07';cx.lineWidth=1;for(let x=rx+cell;x<rx+rw;x+=cell*1.7){cx.beginPath();cx.moveTo(x,ry);cx.lineTo(x,ry+rh);cx.stroke()}
+  const flH=rh-shelfH;                                    // living area height (shelf sits below)
+  const ux=rx+cell, uy=ry+cell, uw=rw-cell*2, uh=flH-cell*1.6;
+  const lab=(t,px,py,col)=>{cx.fillStyle=col||'#9a9488';cx.font=`${Math.max(7,Math.floor(cell*0.5))}px "IBM Plex Mono",monospace`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText(t,px,py)};
+  const box=(px,py,pw,ph,col,bd)=>{cx.fillStyle=col;roundRectP(cx,px,py,pw,ph,3);cx.fill();cx.strokeStyle=bd||'#00000055';cx.lineWidth=1;cx.stroke()};
+  const wood='#3b2d21',wood2='#2c2017',soft='#322a3a',sheet='#39414f',metal='#333a46';
+  // chandelier / grand centre for rich homes — drawn first (ceiling glow)
+  if(has.has('chandelier')){const gx=ux+uw/2,gy=uy+uh*0.42,g=cx.createRadialGradient(gx,gy,2,gx,gy,cell*4);g.addColorStop(0,'#ffe6a855');g.addColorStop(1,'#ffe6a800');cx.fillStyle=g;cx.beginPath();cx.arc(gx,gy,cell*4,0,7);cx.fill();}
+  // kitchen counter along the top-left
+  if(has.has('stove')){const kw=uw*0.40,kh=cell*1.3,kx=ux,ky=uy;box(kx,ky,kw,kh,wood2);box(kx+6,ky+5,cell*1.2,kh-10,metal);cx.fillStyle='#1b1f27';cx.beginPath();cx.arc(kx+6+cell*0.6,ky+kh/2,cell*0.28,0,7);cx.fill();lab('kitchen',kx+kw*0.72,ky+kh/2,'#7f8794')}
+  // beds along the left wall (one per couple-ish, up to 4)
+  const nBeds=Math.min(4,Math.max(1,Math.ceil(res.length/1.6)));
+  if(has.has('bed')){const bw=uw*0.18,bh=cell*1.7,bx=ux,by0=uy+cell*1.9;for(let i=0;i<nBeds;i++){const by=by0+i*(bh+cell*0.5);if(by+bh>uy+uh)break;box(bx,by,bw,bh,sheet);box(bx+4,by+4,bw-8,cell*0.5,'#56607a');lab('bed',bx+bw/2,by+bh-cell*0.45,'#8993a8')}}
+  // right wall: shelves / wardrobe / desk / piano stacked
+  let ryc=uy;const rww=uw*0.2,rxc=ux+uw-rww;
+  const unit=(h,col,name,lines)=>{if(ryc+h>uy+uh)return;box(rxc,ryc,rww,h,col);if(lines)for(let i=1;i<lines;i++){cx.strokeStyle='#00000066';cx.beginPath();cx.moveTo(rxc,ryc+h*i/lines);cx.lineTo(rxc+rww,ryc+h*i/lines);cx.stroke()}lab(name,rxc+rww/2,ryc+h-cell*0.4,'#9a9488');ryc+=h+cell*0.5};
+  if(has.has('shelf'))unit(cell*2.4,wood,'books',4);
+  if(has.has('wardrobe'))unit(cell*2.0,wood2,'wardrobe',0);
+  if(has.has('cabinet'))unit(cell*1.6,wood,'cabinet',3);
+  if(has.has('desk'))unit(cell*1.3,wood2,'desk',0);
+  if(has.has('piano')){const pw=uw*0.26,px=ux+uw/2-pw/2,py=uy+uh-cell*1.4;box(px,py,pw,cell*1.2,'#141016');for(let i=0;i<10;i++){cx.fillStyle=i%2?'#111':'#e9e4dc';cx.fillRect(px+6+i*(pw-12)/10,py+4,(pw-12)/10-1,cell*0.5)}lab('piano',px+pw/2,py+cell*0.95,'#9a9488')}
+  // rug + dining table + stools in the centre
+  const tcx=ux+uw*0.42,tcy=uy+uh*0.5;
+  if(has.has('rug')){cx.fillStyle='#4a2f3a33';roundRectP(cx,tcx-cell*3,tcy-cell*2,cell*6,cell*4,cell);cx.fill()}
+  box(tcx-cell*1.6,tcy-cell*0.9,cell*3.2,cell*1.8,wood);lab('table',tcx,tcy,'#b8a98f');
+  cx.fillStyle=wood2;for(const[sx,sy]of[[-2.4,0],[2.4,0],[0,-1.6],[0,1.6]]){cx.beginPath();cx.arc(tcx+sx*cell,tcy+sy*cell,cell*0.45,0,7);cx.fill()}
+  // sofa + lamp lower-left of the living area
+  if(has.has('sofa')){const sw=uw*0.3,sx=ux,sy=uy+uh-cell*1.5;box(sx,sy,sw,cell*1.3,soft);box(sx,sy-cell*0.4,sw,cell*0.5,'#3c3446');lab('sofa',sx+sw/2,sy+cell*0.65,'#a69bb5')}
+  if(has.has('lamp')){const lx=ux+uw-cell*1.2,ly=uy+uh-cell*1.2;const g=cx.createRadialGradient(lx,ly,1,lx,ly,cell*2);g.addColorStop(0,'#ffdd9955');g.addColorStop(1,'#ffdd9900');cx.fillStyle=g;cx.beginPath();cx.arc(lx,ly,cell*2,0,7);cx.fill();cx.fillStyle='#e9c46a';cx.beginPath();cx.arc(lx,ly,cell*0.3,0,7);cx.fill()}
+  // art framed on the top wall
+  if(has.has('art')){for(let i=0;i<2;i++){const axp=ux+uw*0.5+i*cell*2.2,ayp=uy+cell*0.1;box(axp,ayp,cell*1.4,cell*1.0,'#2a2230','#6a5a44');box(axp+3,ayp+3,cell*1.4-6,cell*1.0-6,i?'#3a5a6a':'#6a4a5a')}lab('art',ux+uw*0.5+cell*0.7,uy+cell*1.35,'#8a8276')}
+  if(has.has('statue')){const stx=ux+uw*0.72,sty=uy+uh*0.3;box(stx-cell*0.4,sty,cell*0.8,cell*1.4,'#5a5650');lab('statue',stx,sty+cell*1.7,'#9a9488')}
+  if(has.has('fountain')){const fxp=ux+uw*0.5,fyp=uy+uh*0.3;cx.fillStyle='#2a4a5a';cx.beginPath();cx.arc(fxp,fyp,cell*1.1,0,7);cx.fill();cx.fillStyle='#6ab0d0';cx.beginPath();cx.arc(fxp,fyp,cell*0.5,0,7);cx.fill();lab('fountain',fxp,fyp+cell*1.6,'#9ad0ff')}
+  // ---- residents standing in the open living space ----
+  const open=res.slice(0,16),posns=[];
+  for(let i=0;i<open.length;i++){const q=open[i],sd=mb(xmur3('home'+hi+q.id)()),here_=inNow.includes(q),kid=ageOf(q)<18;
+    const bx=ux+uw*(0.34+sd()*0.34),by=uy+uh*(0.58+sd()*0.3);
+    posns.push([bx+Math.sin(now/950+i*1.6)*cell*0.45,by+Math.cos(now/1150+i*2)*cell*0.4,q,here_,kid]);}
+  cx.textAlign='center';cx.textBaseline='middle';
   for(const [wx,wy,q,here_,kid] of posns){const col=!here_?'#55606f':(q.mood>25?'#8ddf9f':q.mood<-25?'#e58f8f':'#cfcadb');
-    cx.fillStyle=col;cx.font=`700 ${Math.floor(cell*(kid?1.15:1.5))}px "IBM Plex Mono",monospace`;cx.fillText(kid?'•':'☻',wx,wy);
-    cx.fillStyle=here_?'#b9b4c4':'#6a7280';cx.font=`${Math.floor(cell*0.78)}px "IBM Plex Mono",monospace`;cx.fillText(q.first+(here_?'':' (out)'),wx,wy+cell*1.2);
+    cx.fillStyle=col;cx.font=`700 ${Math.floor(cell*(kid?1.1:1.45))}px "IBM Plex Mono",monospace`;cx.fillText(kid?'•':'☻',wx,wy);
+    cx.fillStyle=here_?'#b9b4c4':'#6a7280';cx.font=`${Math.floor(cell*0.74)}px "IBM Plex Mono",monospace`;cx.fillText(q.first+(here_?'':' (out)'),wx,wy+cell*1.15);
     roomHits.push({id:q.id,x:wx,y:wy});}
-  if(!res.length){cx.fillStyle='#6a6575';cx.textAlign='center';cx.font=`${Math.floor(cell*1.1)}px "IBM Plex Mono",monospace`;cx.fillText('Empty — nobody lives here now.',rx+rw/2,ry+rh/2);}
+  if(!res.length){cx.fillStyle='#6a6575';cx.textAlign='center';cx.textBaseline='middle';cx.fillText('Empty — nobody lives here now.',rx+rw/2,ry+flH/2)}
+  cx.restore();
+  // ---- belongings shelf along the bottom ----
+  if(belong.length){const sy=ry+flH;cx.strokeStyle=acc+'33';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(rx+cell*0.6,sy);cx.lineTo(rx+rw-cell*0.6,sy);cx.stroke();
+    cx.fillStyle='#8a8594';cx.textAlign='left';cx.textBaseline='alphabetic';cx.font=`${Math.max(8,Math.floor(cell*0.62))}px "IBM Plex Mono",monospace`;cx.fillText('What they own',rx+cell,sy+cell*0.95);
+    const cols=2,shown=belong.slice(0,8),colW=(rw-cell*2)/cols,y0=sy+cell*1.6;
+    for(let i=0;i<shown.length;i++){const it=shown[i],cxp=rx+cell+(i%cols)*colW,cyp=y0+Math.floor(i/cols)*cell*1.15;
+      cx.fillStyle=BELONG_ICON[it.k]||'#b9b4c4';cx.beginPath();cx.arc(cxp+cell*0.3,cyp-cell*0.25,cell*0.28,0,7);cx.fill();
+      cx.fillStyle='#c9c4d0';cx.textAlign='left';cx.textBaseline='middle';cx.font=`${Math.max(8,Math.floor(cell*0.6))}px "IBM Plex Mono",monospace`;
+      const nm2=it.name.length>22?it.name.slice(0,21)+'…':it.name;cx.fillText(nm2,cxp+cell*0.75,cyp-cell*0.25)}
+    if(belong.length>8){cx.fillStyle='#6a6575';cx.fillText('+'+(belong.length-8)+' more',rx+cell,y0+Math.ceil(shown.length/cols)*cell*1.15)}}
   cx.textAlign='left';cx.textBaseline='alphabetic';
 }
 function venueSheet(nid,v){
