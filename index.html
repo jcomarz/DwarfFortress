@@ -862,9 +862,10 @@ function step(){
       else if(!p.path){
         if(!canP){p.x=p.gx;p.y=p.gy}
         else if(Math.abs(p.x-p.gx)>1.6||Math.abs(p.y-p.gy)>1.6){p.x+=cl(p.gx-p.x,-4,4);p.y+=cl(p.gy-p.y,-4,4)}
-        else{ // arrived — mill about near the spot so the crowd looks alive
-          if(p.ix==null||(Math.abs(p.x-p.ix)<.35&&Math.abs(p.y-p.iy)<.35&&chance(.3))){p.ix=cl(p.gx+(rnd()*2-1)*1.5,0,W-1);p.iy=cl(p.gy+(rnd()*2-1)*1.5,0,H-1)}
-          p.x+=cl(p.ix-p.x,-1.4,1.4);p.y+=cl(p.iy-p.y,-1.4,1.4)}
+        else{ // arrived — out in the evening they mill so hangouts look alive; at work or asleep at home they stay put at the building
+          const social=phase==='eve'&&p.out,R=social?1.5:0.4,SP=social?1.4:0.45;
+          if(p.ix==null||(Math.abs(p.x-p.ix)<.35&&Math.abs(p.y-p.iy)<.35&&chance(social?.3:.06))){p.ix=cl(p.gx+(rnd()*2-1)*R,0,W-1);p.iy=cl(p.gy+(rnd()*2-1)*R,0,H-1)}
+          p.x+=cl(p.ix-p.x,-SP,SP);p.y+=cl(p.iy-p.y,-SP,SP)}
       }}
     N=null}
   G.rs=_rsView;                                      // canonical RNG stream is view-independent
@@ -2788,6 +2789,7 @@ function sceneLine(p){
   if(h<7||h>=23)return 'Home for the night';
   if(p.phase==='eve'){if(p.out){const ve=venueOf(p),v=ve?ve.name:((n.venues&&n.venues[p.vt%n.venues.length])||'a bar');return 'Out at '+v}return 'A quiet night in'}
   if(a<5)return 'Underfoot at home';
+  if(p.gx!=null&&(Math.abs(p.x-p.gx)>2.5||Math.abs(p.y-p.gy)>2.5))return 'on the way to work, crossing the streets';
   return workScene(p);
 }
 function companionsNow(p){
