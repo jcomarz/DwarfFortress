@@ -2513,7 +2513,7 @@ function toWorld(){G.view=null;mapReset();size();chron='auto';G.dirty=true;$('#m
 function pinPerson(id){const p=P(id);if(!p)return;const n=NA(p.n);sel=id;if(n&&!n.empty&&(isLive(p)||p.status==='dead')){enter(n.id);sel=id}else{toWorld();sel=id}closeSheet();window.scrollTo({top:0,behavior:'smooth'})}
 
 /* ---------- controls ---------- */
-const SPEEDS=[['Pause',0],['Play',2],['Fast',10],['Faster',48],['Blur',240]];
+const SPEEDS=[['Pause',0],['Watch',0.5],['Play',2],['Fast',10],['Faster',48],['Blur',240]];
 function ctrls(){const v=G.view&&NA(G.view);
   $('#speeds').innerHTML=SPEEDS.map(([l,s])=>`<button data-s="${s}" class="${s===speed?'on':''}">${l}</button>`).join('')+'<button id="yr">Skip a year</button>'+(v?'<button id="cb">Color: '+(colorBy==='clan'?'house':colorBy)+'</button><button id="keyBtn">Key</button><button id="wm">World map</button>':'');
   if(!vwOn&&!replayMode&&G.timeline&&G.timeline.length>1){$('#speeds').insertAdjacentHTML('beforeend','<button id="histBtn">⏪ History</button>');$('#histBtn').onclick=()=>{if(enterReplay()){replayLoad(0);renderTimebar()}}}
