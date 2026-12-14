@@ -2793,6 +2793,7 @@ function buildThoughts(p){
   const _lr=mb(xmur3('bt|'+p.id+'|'+Math.floor(day()))()),lp=arr=>arr[(_lr()*arr.length)|0];   // day-seeded: rotates daily, and never touches the canonical RNG
   if(p.hex)add(5,`Nothing has gone right since the hex. ${lp(['My tea tastes of rust.','Every light turns red for me.','The pigeons have it in for me.'])}`);
   if(p.vow)add(4,{master:`Keep at it. I will be the best ${p.vow.s==='arcana'?'in town at this craft':'at '+p.vow.s+' in town'} if it kills me.`,revenge:`${name(G.people[p.vow.t])} still has not paid for it. Not yet.`,journey:`There is a whole world past the city limits. I can feel it pulling.`,build:`When it is finished, they will remember who built it.`,lead:`This city could be run so much better — by me.`,love:`I am not going to grow old alone. I refuse.`}[p.vow.k]);
+  if(p.arc){const A=p.arc,w=A.with&&P(A.with),am={romance:w?`${name(w)}. It is always ${name(w)} lately.`:'',rivalry:w?`If ${name(w)} thinks this is finished, they are wrong.`:'',ambition:`${(A.goal||'').charAt(0).toUpperCase()+(A.goal||'').slice(1)}. I can almost taste it.`,craft:`Just need more hours for ${A.goal}.`,wander:`This town has gotten too small for me.`,struggle:`Holding it together. Just barely.`,family:`Whatever else is going on, the family comes first.`}[A.k];if(am)add(4.5,am)}
   if(R.crush)add(4,`Cannot stop thinking about ${name(R.crush[0])}. This is getting ridiculous.`);
   if(R.foe)add(h>=17&&h<23?3.5:2.5,`If ${name(R.foe[0])} shows their face tonight, I do not know what I will do.`);
   if(p.prophecy&&!p.prophecy.done)add(2.5,{title:`The seer said I would be known across the world. Some days I almost believe it.`,lead:`Me, run this place? The seer seemed sure.`,far:`"You will die far from home," she said. Cheerful.`,old:`"You will outlive them all." I would rather not, honestly.`}[p.prophecy.k]);
@@ -2801,7 +2802,7 @@ function buildThoughts(p){
   else if(p.mood<0)add(2,lp([`Just need to get through this week.`,`Could be better. Could be a lot worse.`]));
   else if(p.mood>40)add(2,lp([`Things are actually good right now. Strange to say it.`,`I would not trade this for much.`]));
   if(h>=7&&h<17&&SK.includes(p.ws))add(2,workThought(p));
-  if(p.phase==='eve'&&p.out)add(2,R.pal?`Good to have ${name(R.pal)} around on a night like this.`:`One more round will not hurt. Probably.`);
+  if(p.phase==='eve'&&p.out)add(2,(R.pal&&R.pal[0])?`Good to have ${name(R.pal[0])} around on a night like this.`:`One more round will not hurt. Probably.`);
   if((h<7||h>=23)&&R.sp)add(1.5,`${name(R.sp)} is already asleep. I should be too.`);
   add(1,`Could really go for ${p.like} right now.`);
   if(p.t.curiosity>.4)add(1,`Wonder what is down that street I have never walked.`);
@@ -2906,6 +2907,9 @@ function focusNarrative(p){
   const relTxt=picks.slice(0,3).map(x=>relSentence(p,x.q,x.r));
   const amb=ambitionLines(p);const n=NA(p.n);
   const parts=[`<div style="margin-bottom:6px"><b>Right now.</b> ${esc(sceneLine(p)||'Going about their day')}.</div>`];
+  {const ev=(p.life||[]).filter(e=>e&&e.t&&e.d!=null).sort((a,b)=>b.d-a.d).slice(0,2);
+    if(ev.length){const when=d=>{const dd=day()-d;return dd<SD?'Just now':dd<YD?'Recently':dd<2*YD?'This past year':Math.max(1,Math.floor(dd/YD))+' years ago'};
+      parts.push(`<div style="margin-bottom:6px"><b>Lately.</b> `+ev.map(e=>`<span class="hint">${when(e.d)}:</span> ${fmt(e.t)}`).join('<br>')+`</div>`)}}
   if(th.length)parts.push(`<div style="margin-bottom:6px"><b>On their mind.</b> <span style="font-style:italic;color:var(--dim)">${th.map(t=>'“'+esc(t)+'”').join(' ')}</span></div>`);
   if(relTxt.length)parts.push(`<div style="margin-bottom:6px"><b>In their orbit.</b> ${relTxt.map(esc).join(' ')}</div>`);
   const ant=anticipations(p);const aheadBits=[];if(ant.up.length)aheadBits.push(`Looking forward to ${esc(joinList(ant.up))}`);if(ant.dread.length)aheadBits.push(`not looking forward to ${esc(joinList(ant.dread))}`);
