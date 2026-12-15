@@ -961,7 +961,7 @@ function deepLife(p){
   if(chance(.16)){healthBeat(p);return}
   // a persistent story arc is the backbone — advance it at a steady cadence
   if(!p.arc||p.arc.stage>=p.arc.max)p.arc=pickArc(p);
-  if(p.arc&&(day()-(p.arc.last||0))>=SD-2){if(advanceArc(p))return}
+  if(p.arc&&(day()-(p.arc.last||0))>=(p.fav?4:SD-2)){if(advanceArc(p))return}   // favorites' plotlines move at a brisker clip
 
   const pr=pron(p),roll=rnd();
   // ambient texture between arc beats — inner life / insight
@@ -976,9 +976,9 @@ function deepLife(p){
 }
 function deepLifePass(){
   const favs=G.ids.map(P).filter(p=>p&&p.fav&&isLive(p));if(!favs.length)return;
-  let budget=8;                                              // only the people you focus on, capped — cheap
+  let budget=12;                                             // only the people you focus on, capped — cheap
   for(const p of favs){if(budget<=0)break;
-    const tenure=Math.max(0,day()-(p.favSince||day())),depth=cl(.3+tenure/(YD*2),.3,.92);  // livelier, and deepens over ~2 years as a favorite
+    const tenure=Math.max(0,day()-(p.favSince||day())),depth=cl(.45+tenure/(YD*2),.45,.95);  // livelier, and deepens over ~2 years as a favorite
     if(chance(depth)){const pv=N;N=NA(p.n);if(N){try{deepLife(p)}catch(e){}budget--}N=pv}}
 }
 function soulArcPass(){
@@ -3045,9 +3045,65 @@ function otherEyes(p){
     blocks.push(`<div style="margin-bottom:6px"><b>Through ${link(o.id)}'s eyes.</b> ${esc(view+reinterp)}</div>`);}
   return blocks.join('');
 }
+const CRAVINGS=['noodles','a strong coffee','a cigarette they swore off','a long walk','someone to talk to','a drink','the quiet of home','something sweet','a change of scene'];
+function diarySlots(h){return [['Dawn',5],['Morning',8],['Midday',12],['Afternoon',15],['Evening',19],['Night',22]].filter(s=>h>=s[1])}
+// a view-only, deterministic day-in-the-life for a favorite — fills in slot by slot as the in-game day runs; never logged, never hashed
+function diaryBeat(p,slot,lp){
+  const n=NA(p.n),R=strongRels(p),pr=pron(p),C=id=>(id&&G.people[id])?link(id):null;
+  const crush=R.crush?C(R.crush[0].id):null,foe=R.foe?C(R.foe[0].id):null,pal=R.pal?C(R.pal[0].id):null,spn=R.sp?C(R.sp.id):null;
+  const kids=(p.children||[]).map(i=>G.people[i]).filter(c=>c&&isLive(c)&&ageOf(c)<18),kid=kids.length?C(kids[0].id):null;
+  const es=(n&&n.estab||[]).filter(v=>!v.shut),ven=es.length?es[Math.floor(lp()*es.length)].name:'the bars';
+  const arc=p.arc,who=(arc&&arc.with&&G.people[arc.with])?C(arc.with):null,goal=arc&&arc.goal,job=p.job||'work';
+  const occ=!/^(retired|little kid|kid|student|home|homemaker|none|)$/i.test(job),child=ageOf(p)<18,cityN=n?esc(n.name):'the city';
+  const own=(p.owns||[])[0],ownN=own?(own.name||'').split(':').pop():null,crave=CRAVINGS[Math.floor(lp()*CRAVINGS.length)];
+  const P2=a=>{a=a.filter(Boolean);return a.length?a[Math.floor(lp()*a.length)]:null};
+  let c=[];
+  if(slot==='Dawn'){
+    if(spn)c.push(`Woke before ${spn} and lay still a while, not wanting to break it.`);
+    if(arc&&arc.k==='romance'&&who)c.push(`First clear thought on waking was ${who}. Again.`);
+    if(arc&&arc.k==='struggle')c.push(`Surfaced already behind, head thick from the night before.`);
+    c.push(`Woke in the grey light and listened to the building come alive.`,`First up in the household; the flat was still dark.`,`Lay in the quiet before dawn, not ready to move yet.`);
+  } else if(slot==='Morning'){
+    if(kid)c.push(`Wrangled ${kid} out the door — breakfast, lost shoes, the usual scramble.`);
+    if(child)c.push(`Dragged off to school with the morning crowd.`);
+    c.push(`Coffee at the window, watching ${cityN} come awake.`,`Out into ${cityN} with the morning rush, half-late as ever.`,`A slow start; the morning took a while to catch.`);
+  } else if(slot==='Midday'){
+    if(arc&&arc.k==='ambition'&&goal)c.push(`Worked straight through midday, ${esc(goal)} eating every spare minute.`);
+    if(arc&&arc.k==='craft'&&goal)c.push(`Slipped off at lunch to put another hour into ${esc(goal)}.`);
+    if(pal)c.push(`Took the midday break with ${pal}, trading gossip over bad coffee.`);
+    if(occ)c.push(`Deep in ${esc(job)} by midday — one of those stretches where the hours vanish.`,`A long shift; watched the clock more than the work.`);
+    else if(child)c.push(`Midday at school, mind drifting out the window.`);
+    else c.push(`Puttered through the middle of the day with nowhere in particular to be.`,`A quiet midday; the hours were ${pr.p} own to spend.`);
+  } else if(slot==='Afternoon'){
+    if(foe)c.push(`Crossed paths with ${foe} on the avenue; both pretended not to notice.`);
+    if(arc&&arc.k==='romance'&&who)c.push(`Thought ${pr.s} caught sight of ${who} across the square and changed course to be sure.`);
+    if(ownN)c.push(`Fussed over ${esc(ownN)} again — ${pr.p} one indulgence.`);
+    c.push(`Ran an errand that took longer than it should have.`,`Afternoon lull, ${esc(crave)} on the mind.`);
+  } else if(slot==='Evening'){
+    if(arc&&arc.k==='romance'&&who)c.push(`Lingered at ${esc(ven)} longer than made sense, half-hoping ${who} would walk in.`);
+    if(arc&&arc.k==='rivalry'&&who)c.push(`Saw ${who} holding court at ${esc(ven)} and left rather than share the room.`);
+    if(spn)c.push(`Home for dinner with ${spn} — a quiet, ordinary good evening.`);
+    if(pal)c.push(`Closed out the evening at ${esc(ven)} with ${pal}.`);
+    c.push(`Ended up at ${esc(ven)}, nursing one drink and people-watching.`);
+  } else {
+    const mind=buildThoughts(p),t=(mind&&mind.length)?mind[Math.floor(lp()*Math.min(3,mind.length))][1]:null;
+    if(t)c.push(`Lay awake turning it over: “${esc(t)}”`);
+    if(arc)c.push(`Fell asleep still inside the same story — ${esc(arcLabel(arc))}.`);
+    c.push(`Lights out early; nothing left in the tank.`,`Sat up late with ${pr.p} own thoughts and the city noise.`);
+  }
+  return P2(c);
+}
+function dayDiaryHTML(p){
+  const h=G.tick%24,slots=diarySlots(h),slow=speed<=0.5;if(!slots.length)return '';
+  const show=slow?slots:slots.slice(-2);
+  const items=show.map(s=>{const lp=mb(xmur3('diary|'+p.id+'|'+Math.floor(day())+'|'+s[0])());const b=diaryBeat(p,s[0],lp);return b?`<div style="margin-top:2px"><span class="hint">${s[0]}:</span> ${b}</div>`:''}).filter(Boolean).join('');
+  if(!items)return '';
+  return `<div style="margin-bottom:6px"><b>Their day.</b>${slow?'':' <span class="hint">(slow to Linger or Watch to follow it hour by hour)</span>'}${items}</div>`;
+}
 function focusNarrative(p){
   if(!isLive(p))return '';
-  const bucket=Math.floor(Date.now()/5000);if(p._fnB===bucket&&p._fn)return p._fn;
+  const bucket=Math.floor(Date.now()/5000),slotN=p.fav?diarySlots(G.tick%24).length:0,tier=speed<=0.5?1:0,key=bucket+'|'+Math.floor(day())+'|'+slotN+'|'+tier;
+  if(p._fnKey===key&&p._fn)return p._fn;
   const R=strongRels(p);
   const Craw=buildThoughts(p),seen=new Set(),pool=[];for(const c of Craw){if(c[1]&&!seen.has(c[1])){seen.add(c[1]);pool.push(c)}}
   const _mr=mb(xmur3('mind|'+p.id+'|'+Math.floor(day()))()),th=[];while(th.length<3&&pool.length){let tot=0;for(const c of pool)tot+=c[0];let k=_mr()*tot,idx=0;for(let i=0;i<pool.length;i++){if(k<pool[i][0]){idx=i;break}k-=pool[i][0]}th.push(pool.splice(idx,1)[0][1])}  // day-seeded weighted sample → their thoughts shift day to day
@@ -3056,6 +3112,7 @@ function focusNarrative(p){
   const relTxt=picks.slice(0,3).map(x=>relSentence(p,x.q,x.r));
   const amb=ambitionLines(p);const n=NA(p.n);
   const parts=[`<div style="margin-bottom:6px"><b>Right now.</b> ${esc(sceneLine(p)||'Going about their day')}.</div>`];
+  if(p.fav){const dd=dayDiaryHTML(p);if(dd)parts.push(dd)}
   {const ev=(p.life||[]).filter(e=>e&&e.t&&e.d!=null).sort((a,b)=>b.d-a.d).slice(0,2);
     if(ev.length){const when=d=>{const dd=day()-d;return dd<SD?'Just now':dd<YD?'Recently':dd<2*YD?'This past year':Math.max(1,Math.floor(dd/YD))+' years ago'};
       parts.push(`<div style="margin-bottom:6px"><b>Lately.</b> `+ev.map(e=>`<span class="hint">${when(e.d)}:</span> ${fmt(e.t)}`).join('<br>')+`</div>`)}}
@@ -3066,7 +3123,7 @@ function focusNarrative(p){
   const eyes=otherEyes(p);if(eyes)parts.push(eyes);
   parts.push(`<div style="margin-bottom:6px"><b>Ambitions.</b> ${amb.map(esc).join(' ')}</div>`);
   parts.push(`<div class="hint"><b>Their mark.</b> In ${esc(n?n.name:'the city')}, they are ${esc(influenceLine(p))}.</div>`);
-  const out=parts.join('');p._fnB=bucket;p._fn=out;return out;
+  const out=parts.join('');p._fnKey=key;p._fn=out;return out;
 }
 /* ---------- establishments: citizen-owned places with their own story ---------- */
 const EKIND={
