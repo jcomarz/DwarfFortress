@@ -3129,6 +3129,8 @@ function diaryBeat(p,slot,lp){
   const occ=!/^(retired|little kid|kid|student|home|homemaker|none|)$/i.test(job),child=ageOf(p)<18,cityN=n?esc(n.name):'the city';
   const own=(p.owns||[])[0],ownN=own?(own.name||'').split(':').pop():null,crave=CRAVINGS[Math.floor(lp()*CRAVINGS.length)];
   const P2=a=>{a=a.filter(Boolean);return a.length?a[Math.floor(lp()*a.length)]:null};
+  const war=n&&atWar(n),cupWin=G.cup&&G.cup.champ===p.n,cupLost=G.cup&&G.cup.runner===p.n;   // the day reacts to the city's headlines
+  const recentEv=(p.life||[]).filter(e=>e&&e.t&&e.d!=null&&day()-e.d>0&&day()-e.d<2*YD).sort((a,b)=>b.d-a.d)[0];
   let c=[];
   if(slot==='Dawn'){
     if(spn)c.push(`Woke before ${spn} and lay still a while, not wanting to break it.`);
@@ -3150,17 +3152,23 @@ function diaryBeat(p,slot,lp){
     if(foe)c.push(`Crossed paths with ${foe} on the avenue; both pretended not to notice.`);
     if(arc&&arc.k==='romance'&&who)c.push(`Thought ${pr.s} caught sight of ${who} across the square and changed course to be sure.`);
     if(ownN)c.push(`Fussed over ${esc(ownN)} again — ${pr.p} one indulgence.`);
+    if(war)c.push(`Word from the front followed ${pr.o} all afternoon; hard to fix on anything else.`);
     c.push(`Ran an errand that took longer than it should have.`,`Afternoon lull, ${esc(crave)} on the mind.`);
   } else if(slot==='Evening'){
     if(arc&&arc.k==='romance'&&who)c.push(`Lingered at ${esc(ven)} longer than made sense, half-hoping ${who} would walk in.`);
     if(arc&&arc.k==='rivalry'&&who)c.push(`Saw ${who} holding court at ${esc(ven)} and left rather than share the room.`);
+    if(war)c.push(`Hard to settle into the evening with ${cityN} at war.`);
+    if(cupWin)c.push(`${cityN} was still giddy from the Cup — ${pr.s} raised a glass to it at ${esc(ven)}.`);
+    else if(cupLost)c.push(`The Cup final still stung; talk at ${esc(ven)} kept circling back to it.`);
     if(spn)c.push(`Home for dinner with ${spn} — a quiet, ordinary good evening.`);
     if(pal)c.push(`Closed out the evening at ${esc(ven)} with ${pal}.`);
+    {const vo=venueOf(p);if(vo){for(const q of G.ids){const qp=G.people[q];if(qp&&qp.fav&&qp.id!==p.id&&qp.n===p.n&&isLive(qp)){const vq=venueOf(qp);if(vq&&vq.name===vo.name){c.push(`Crossed paths with ${C(qp.id)} at ${esc(vo.name)} — ${pr.s} hadn't planned on it, and they fell into talk for hours.`);break}}}}}
     c.push(`Ended up at ${esc(ven)}, nursing one drink and people-watching.`);
   } else {
     const mind=buildThoughts(p),t=(mind&&mind.length)?mind[Math.floor(lp()*Math.min(3,mind.length))][1]:null;
     if(t)c.push(`Lay awake turning it over: “${esc(t)}”`);
     if(arc)c.push(`Fell asleep still inside the same story — ${esc(arcLabel(arc))}.`);
+    if(recentEv)c.push(`Still chewing on what happened not long ago — ${esc(plainTxt(recentEv.t)).replace(/[.!?]+$/,'')}.`);
     c.push(`Lights out early; nothing left in the tank.`,`Sat up late with ${pr.p} own thoughts and the city noise.`);
   }
   return P2(c);
