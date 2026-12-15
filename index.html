@@ -179,9 +179,10 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <div id="repbar" hidden><div class="hint" id="repcap" style="color:var(--ink)"></div><div class="bar" style="margin-top:4px"><button id="repAgain">↻ Replay</button><button id="repCas" style="display:none">⚔ See casualties</button><button id="repRipple" style="display:none">✦ Ripple effect</button><button id="repClose">Close</button></div></div>
 </div>
 <div>
-<div class="tabs"><button data-t="log" class="on">Chronicle</button><button data-t="rep">Replays</button><button data-t="nat">Cities</button><button data-t="ppl">People</button><button data-t="req">Requests</button><button data-t="add">Add</button><button data-t="set">⚙</button></div>
+<div class="tabs"><button data-t="log" class="on">Chronicle</button><button data-t="fav">★ Faves</button><button data-t="rep">Replays</button><button data-t="nat">Cities</button><button data-t="ppl">People</button><button data-t="req">Requests</button><button data-t="add">Add</button><button data-t="set">⚙</button></div>
 <div class="pane" id="p-log"><div class="filter" id="filt"></div><div id="log"></div></div>
 <div class="pane" id="p-rep" hidden><div class="hint" style="margin-bottom:4px">Dramatic moments you can watch unfold — tap any to replay.</div><div class="filter" id="repfilt"></div><div id="replist"></div></div>
+<div class="pane" id="p-fav" hidden><div id="fav"></div></div>
 <div class="pane" id="p-nat" hidden><div id="nat"></div></div>
 <div class="pane" id="p-ppl" hidden>
 <input type="search" id="q" placeholder="Name, citizen ID, wave date, birth year, city" autocomplete="off">
@@ -2490,6 +2491,32 @@ function renderPeople(){
 function cityStatus(n){if(n.empty)return 'abandoned';const wars=Object.entries(G.nrel).filter(([k,r])=>r.war&&k.split('|').includes(String(n.id))).map(([k])=>NA(+k.split('|').find(x=>x!=n.id)));
   const bits=[];if(wars.length)bits.push('feuding with '+wars.map(w=>w.name).join(', '));if(n.overlord&&NA(n.overlord))bits.push('borough of '+NA(n.overlord).name);return bits.join(' · ')}
 const popOf=n=>{N=n;const k=here().length;N=null;return k};
+function favFeed(favP,favC,favTeam){
+  const pset=new Set(favP.map(p=>p.id)),cset=new Set(favC.map(n=>n.id)),tset=new Set((favTeam||[]).map(n=>n.id)),seen=new Set(),out=[];
+  for(const e of G.log.slice(-2000)){let hit=e.n&&e.n.some(id=>cset.has(id)||(tset.has(id)&&e.k==='cup'));if(!hit&&e.t)for(const m of e.t.matchAll(/@(\d+)/g))if(pset.has(+m[1])){hit=true;break}if(hit&&!seen.has(e)){seen.add(e);out.push(e)}}
+  for(const p of favP){if(p.life)for(const e of p.life)if(!seen.has(e)){seen.add(e);out.push(e)}}
+  return out.filter(e=>e&&e.d!=null).sort((a,b)=>a.d-b.d);
+}
+function renderFav(){
+  const favP=G.ids.map(P).filter(p=>p&&p.fav),favC=nations().filter(n=>n.fav&&!n.empty),favTeam=nations().filter(n=>n.favTeam&&!n.empty);
+  const favE=[];for(const n of nations())for(let i=0;i<(n.estab||[]).length;i++){const v=n.estab[i];if(v&&v.fav&&!v.shut)favE.push({n,v,i})}
+  if(!favP.length&&!favC.length&&!favE.length&&!favTeam.length){$('#fav').innerHTML='<div class="box"><b>Your favorites, all in one place.</b><div class="hint" style="margin-top:4px">Nothing followed yet. Tap the ★ on a person, city, establishment, or Cup team to pin them here — then slow to Linger or Watch to follow their days unfold.</div></div>';return}
+  let h='';
+  const feed=favFeed(favP,favC,favTeam).slice(-16).reverse();
+  h+=`<div class="box"><b>Latest from your favorites</b>${feed.length?'<div style="margin-top:3px">'+feed.map(e=>`<div class="ent" style="padding:3px 0"><b>${dstr(e.d)}</b> ${fmt(e.t)}</div>`).join('')+'</div>':'<div class="hint" style="margin-top:3px">Quiet so far — let the world run and their stories will land here.</div>'}</div>`;
+  if(favP.length){h+='<h3>People</h3>'+favP.map(p=>{const n=NA(p.n),liv=isLive(p);
+    return `<div class="row" data-id="${p.id}"><span class="g" style="color:var(--acc)">★</span><span>${esc(p.first+' '+p.last)}${p.gift?' <span style="color:var(--arc)">✧</span>':''}<br><span class="hint">${liv?esc(sceneLine(p)||'about their day')+(p.arc?' · '+esc(arcLabel(p.arc)):''):'— '+esc(fateLine(p))}${n?' · '+esc(n.name):''}</span></span></div>`}).join('')}
+  if(favC.length){h+='<h3>Cities</h3>'+favC.map(n=>{const e=nationEcon(n),r=n.ruler&&G.people[n.ruler];
+    return `<div class="row" data-nation="${n.id}"><span class="g" style="color:${ncol(n)}">${n.sigil}</span><span>${esc(n.name)}<br><span class="hint">${e.pop} living${r?' · mayor '+esc(r.first+' '+r.last):''}${e.war?' · <span style="color:var(--bad)">at war</span>':''} · treasury ${e.treasury}</span></span></div>`}).join('')}
+  if(favE.length){h+='<h3>Establishments</h3>'+favE.map(({n,v,i})=>{const ec=venueEcon(v,n),ins=whoInside(n.id,v);
+    return `<div class="row" data-venue="${n.id}|${i}"><span class="g" style="color:#f0a838">&</span><span>${esc(v.name)}<br><span class="hint">${esc(n.name)} · ${ins.open?ins.who.length+' in now':'closed now'} · nets ${ec.net}c/wk</span></span></div>`}).join('')}
+  if(favTeam.length){h+='<h3>✦ Arcane Cup</h3>';
+    if(G.cup&&G.cup.champ){const cn=NA(G.cup.champ),ts=G.cup.topScorer&&P(G.cup.topScorer);h+=`<div class="hint" style="margin-bottom:4px">Reigning champion: <b>${cn?esc(cn.name):'—'}</b>${ts?` · top scorer ${esc(ts.first+' '+ts.last)} (${G.cup.topGoals})`:''}</div>`}
+    h+=favTeam.map(n=>{const titles=((G.cup&&G.cup.history)||[]).filter(x=>x.champ===n.id).length;
+      return `<div class="row" data-nation="${n.id}"><span class="g" style="color:var(--arc)">✦</span><span>${esc(n.name)} <span class="hint">Cup side</span><br><span class="hint">${titles?titles+'× champion':'no titles yet'}${G.cup&&G.cup.champ===n.id?' · reigning champions':''}</span></span></div>`}).join('');
+    h+='<div class="hint" style="margin-top:4px">A full standings & fixtures tab is coming next.</div>';}
+  $('#fav').innerHTML=h;
+}
 function renderNations(){
   const list=nations().slice().sort((a,b)=>(a.empty-b.empty)||(b.prestige-a.prestige));
   const total=list.reduce((t,n)=>t+n.mem.length,0);
@@ -2590,7 +2617,7 @@ function nationSheet(id){
   const houses=Object.entries(ppl.reduce((m,p)=>(m[p.clan]=(m[p.clan]||0)+1,m),{})).sort((a,b)=>b[1]-a[1]).slice(0,10);
   const vass=nations().filter(o=>o.overlord===n.id&&!o.empty);
   $('#card').innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px"><div><h2 style="color:${ncol(n)}">${n.sigil} ${esc(n.name)}</h2><div class="hint">"${esc(n.motto)}" · founded ${dstr(n.founded)}</div></div><button id="x">Close</button></div>
-  <div class="bar">${n.empty?'':`<button data-enter="${n.id}">Walk the streets</button><button id="paper">📰 The ${esc(n.name)} Herald</button>`}<button id="natFav">${n.fav?'★ Favorited':'☆ Favorite'}</button><button data-q="${esc(n.name)}">Find its people</button></div>
+  <div class="bar">${n.empty?'':`<button data-enter="${n.id}">Walk the streets</button><button id="paper">📰 The ${esc(n.name)} Herald</button>`}<button id="natFav">${n.fav?'★ Favorited':'☆ Favorite'}</button>${n.empty?'':`<button id="teamFav">${n.favTeam?'★ Following Cup team':'✦ Follow Cup team'}</button>`}<button data-q="${esc(n.name)}">Find its people</button></div>
   <div class="box">${f?`Founded by ${link(f.id)}<br>`:''}${r?`Mayor ${link(r.id)}${n.law?` · ${esc(n.law.txt)}`:''}`:'No mayor'}<br><span class="hint">${pop} people (${gifted} gifted) · economy ${n.wealth} · prestige ${Math.round(n.prestige)}${cityStatus(n)?' · '+esc(cityStatus(n)):''}<br>Materials ${n.materials} · research ${Math.round(n.research)} · tech lvl ${n.tech} · crime solved ${n.stats.crimes?Math.round(n.stats.solved/n.stats.crimes*100):0}%${n.flags.manhunt?' · ⚠ manhunt underway':''}</span>${vass.length?`<br><span class="hint">Boroughs:</span> ${vass.map(v=>fmt(nn(v))).join(', ')}`:''}${n.accDay?`<br><span class="hint">Accessions ${esc(n.accDay.ds)}: ${n.accDay.count}${n.accDay.portal!=null?` (${n.accDay.portal}% portal)`:''}${n.acc?` · ${n.acc} all-time`:''}</span>`:''}</div>
   ${n.empty?'':(()=>{const e=nationEcon(n);return `<div class="box"><b>Treasury &amp; economy.</b> Treasury ${e.treasury} · <span class="hint">wages earned ${e.inc}c/wk · tax take ${e.tax}c · trade from ${e.estabs} establishment${e.estabs===1?'':'s'} ${e.estGross}c/wk · upkeep ${e.upkeep}c${e.war?' (war footing)':''}</span><br><span style="color:${e.net>=0?'var(--good)':'var(--bad)'}">City ${e.net>=0?'runs a surplus of':'runs a deficit of'} ${Math.abs(e.net)}c/wk</span></div>`})()}
   ${(()=>{const my=Object.entries(G.nrel).filter(([k,r])=>r.war&&k.split('|').includes(String(n.id)));const log=(G.warlog||[]).filter(w=>w.a===n.id||w.b===n.id).slice(-4).reverse();if(!my.length&&!log.length)return '';
@@ -2607,7 +2634,8 @@ function nationSheet(id){
   ${n.empty?'':`<h3>Disband</h3><div class="hint">Scatters every living resident as refugees who must seek asylum in other cities \u2014 accepted, turned away at closed borders, or lost on the road. The city falls empty.</div><div class="bar"><button id="disbandOne">Disband ${esc(n.name)}</button></div><div class="hint" id="disbandMsg"></div>`}`}
   <h3>Retire city</h3><div class="hint">Removes this city and everyone in it for good.</div><div class="bar"><button id="delCity">${delArm===id?'\u26a0 Tap again to retire':'Retire city'}</button></div>`;
   openSheet();
-  {const fb=$('#natFav');if(fb)fb.onclick=()=>{n.fav=!n.fav;save();nationSheet(id);G.dirty=true};}
+  {const fb=$('#natFav');if(fb)fb.onclick=()=>{n.fav=!n.fav;save();nationSheet(id);G.dirty=true};
+   const tf=$('#teamFav');if(tf)tf.onclick=()=>{n.favTeam=!n.favTeam;save();nationSheet(id);G.dirty=true};}
   {const pb=$('#paper');if(pb)pb.onclick=()=>nationPaper(id);}
   {const rg=$('#rnGo');if(rg)rg.onclick=()=>{const v=$('#rn').value.trim();if(!v||v===n.name||cityByName(v))return;const old=n.name;n.name=v;N=n;log(`${old} is now called ${nn(n)}.`,{w:1});N=null;save();nationSheet(id);G.dirty=true};}
   {const ro=$('#redrawOne');if(ro)ro.onclick=()=>{regenCity(n);if(G.view===id)size();save();G.dirty=true;ro.textContent='Redrawn \u2713';setTimeout(()=>{const b=$('#redrawOne');if(b)b.textContent='Redraw '+n.name},1400)};}
@@ -2649,7 +2677,7 @@ function ctrls(){const v=G.view&&NA(G.view);
   $('#yr').onclick=()=>{const n=G.lc||0;G._bulk=true;for(let i=0;i<YD*24;i++)step();G._bulk=false;banner(`A year passed. ${(G.lc||0)-n} new entries in the chronicle.`);save();ctrls()};
   if(v){$('#cb').onclick=()=>{colorBy=colorBy==='mood'?'clan':colorBy==='clan'?'magic':'mood';$('#cb').textContent='Color: '+(colorBy==='clan'?'house':colorBy)};$('#wm').onclick=toWorld;const kb=$('#keyBtn');if(kb)kb.onclick=openKey}}
 $('#speeds').onclick=e=>{const b=e.target.closest('[data-s]');if(b){speed=+b.dataset.s;document.querySelectorAll('#speeds [data-s]').forEach(x=>x.classList.toggle('on',x===b))}};
-function tab(t){document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));for(const k of ['log','rep','nat','ppl','req','add','set'])$('#p-'+k).hidden=k!==t;if(t==='add'||t==='set')renderAdd();else if(t==='ppl')renderPeople();else if(t==='nat')renderNations();else if(t==='log')renderLog();else if(t==='rep')renderReplays();G.dirty=true}
+function tab(t){document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));for(const k of ['log','fav','rep','nat','ppl','req','add','set'])$('#p-'+k).hidden=k!==t;if(t==='add'||t==='set')renderAdd();else if(t==='ppl')renderPeople();else if(t==='nat')renderNations();else if(t==='log')renderLog();else if(t==='rep')renderReplays();else if(t==='fav')renderFav();G.dirty=true}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 document.addEventListener('click',e=>{
   const gc=e.target.closest('[data-gocity]');if(gc){enter(+gc.dataset.gocity);$('#gq').value='';$('#gqr').style.display='none';return}
@@ -3366,8 +3394,10 @@ function venueSheet(nid,v){
   h+=`<h3>Its story</h3>`;
   if(story.length)h+=story.map(s=>`<div class="ent"><span class="hint">${esc(dstr(s.d))}</span><br>${fmt(s.t)}</div>`).join('');
   else h+=`<div class="hint">Quiet so far. Give it time — stories gather here.</div>`;
-  h+=`<div class="bar" style="margin-top:12px"><button data-nation="${nid}">← Back to ${esc(n.name)}</button></div>`;
-  $('#card').innerHTML=h;if($('#stepIn'))$('#stepIn').onclick=()=>enterRoom(nid,v);openSheet();
+  h+=`<div class="bar" style="margin-top:12px"><button id="venFav">${v.fav?'★ Following':'☆ Follow'}</button><button data-nation="${nid}">← Back to ${esc(n.name)}</button></div>`;
+  $('#card').innerHTML=h;if($('#stepIn'))$('#stepIn').onclick=()=>enterRoom(nid,v);
+  if($('#venFav'))$('#venFav').onclick=()=>{v.fav=!v.fav;save();venueSheet(nid,v);G.dirty=true};
+  openSheet();
 }
 function ncolLink(n){return `<a class="na" data-nation="${n.id}" style="color:${ncol(n)}">${n.sigil} ${esc(n.name)}</a>`}
 function identifyTile(n,x,y){if(x<0||y<0||x>=W||y>=H)return null;const ch=n.map[y]&&n.map[y][x];if(!ch)return null;
@@ -3691,6 +3721,7 @@ function frame(now){
     if(replayMode){const lbl=$('#rpLbl');if(lbl){const live=G.ids.reduce((s,id)=>{const p=G.people[id];return s+(p&&isLive(p)?1:0)},0);lbl.textContent=`Year ${Math.floor(day()/YD)+1} · ${live} alive${G.tick>=replayTip?' · caught up to now':''}`;}const sl=$('#rpSlider');if(sl&&document.activeElement!==sl){const ni=replayNearIdx();if(+sl.value!==ni)sl.value=ni;}}
     if(G.dirty){G.dirty=false;if(!$('#p-log').hidden)renderLog();if(!$('#p-rep').hidden)renderReplays();if(!$('#p-nat').hidden)renderNations();if(!$('#p-add').hidden){renderRecent();renderFallen();renderTriggers()}
       if($('#sheet').style.display==='flex'&&sheetKind&&speed&&speed<40&&$('#card').scrollTop<20&&sheetKind[0]==='p'&&(document.activeElement||{}).id!=='pnote')legend(sheetKind[1])}}
+  if(!$('#p-fav').hidden&&Date.now()-(G._favT||0)>1200){G._favT=Date.now();renderFav()}   // Faves hub refreshes on its own gentle cadence (log scan is heavier)
   if(Date.now()-lastSave>30000){lastSave=Date.now();save()}
   requestAnimationFrame(frame);
 }
