@@ -21,6 +21,11 @@
    COLOUR/TYPE: near-black streets, sodium-lamp amber, arcane violet accent; IBM Plex Mono
    LAYOUT: map + controls, then tabs (chronicle / cities / people / add); stacks on phones */
 :root{color-scheme:dark;--bg:#0b0b0f;--panel:#16151c;--line:#2a2833;--ink:#e8e4f0;--dim:#8e889c;--acc:#f0a838;--arc:#b38cff;--good:#a6e05a;--mid:#f2dc6b;--bad:#ff7a6b}
+.cuptable{font-size:12px;margin-bottom:4px}
+.cuprow{display:grid;grid-template-columns:20px 1fr 20px 20px 20px 20px 32px 30px;gap:2px;padding:4px 2px;border-bottom:1px solid var(--line);align-items:center}
+.cuprow.cuphead{color:var(--dim);font-size:10.5px}
+.cuprow.cupfav{background:rgba(240,168,56,.1);border-radius:4px}
+.cuprow>span:first-child{color:var(--dim)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;overflow-x:clip}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -179,10 +184,11 @@ details.sec>.body>h3:first-child{margin-top:4px}
 <div id="repbar" hidden><div class="hint" id="repcap" style="color:var(--ink)"></div><div class="bar" style="margin-top:4px"><button id="repAgain">↻ Replay</button><button id="repCas" style="display:none">⚔ See casualties</button><button id="repRipple" style="display:none">✦ Ripple effect</button><button id="repClose">Close</button></div></div>
 </div>
 <div>
-<div class="tabs"><button data-t="log" class="on">Chronicle</button><button data-t="fav">★ Faves</button><button data-t="rep">Replays</button><button data-t="nat">Cities</button><button data-t="ppl">People</button><button data-t="req">Requests</button><button data-t="add">Add</button><button data-t="set">⚙</button></div>
+<div class="tabs"><button data-t="log" class="on">Chronicle</button><button data-t="fav">★ Faves</button><button data-t="rep">Replays</button><button data-t="nat">Cities</button><button data-t="ppl">People</button><button data-t="cup">✦ Cup</button><button data-t="req">Requests</button><button data-t="add">Add</button><button data-t="set">⚙</button></div>
 <div class="pane" id="p-log"><div class="filter" id="filt"></div><div id="log"></div></div>
 <div class="pane" id="p-rep" hidden><div class="hint" style="margin-bottom:4px">Dramatic moments you can watch unfold — tap any to replay.</div><div class="filter" id="repfilt"></div><div id="replist"></div></div>
 <div class="pane" id="p-fav" hidden><div id="fav"></div></div>
+<div class="pane" id="p-cup" hidden><div id="cup"></div></div>
 <div class="pane" id="p-nat" hidden><div id="nat"></div></div>
 <div class="pane" id="p-ppl" hidden>
 <input type="search" id="q" placeholder="Name, citizen ID, wave date, birth year, city" autocomplete="off">
@@ -1954,26 +1960,49 @@ function cupPayAndTrade(teams){
     log(`${nm(p)}, ${nn(fromN)}'s star ${star.pos.nm.toLowerCase()}, signed with ${nn(destN)} for the coming season — a transfer ${nn(fromN)} will not soon forgive.`,{w:1,k:'cup',cast:[p.id],cc:[fromN.id,destN.id]});
   }
 }
+function leagueMatch(A,B,seasonGoals){   // a lightweight regular-season fixture (no per-match deaths/logs — those belong to the knockout)
+  const sa=A.str+rnd()*8,sb=B.str+rnd()*8,diff=sa-sb;
+  const ga=Math.max(0,Math.round(1.5+diff*.11+rnd()*2.2)),gb=Math.max(0,Math.round(1.5-diff*.11+rnd()*2.2));
+  for(const t of [A,B])for(const s of t.squad){s.p.cup=s.p.cup||blankCup(s.pos.k);s.p.cup.apps++}
+  const credit=(t,g)=>{const sc=t.squad.filter(s=>s.pos.k!=='keeper');for(let i=0;i<g;i++){const s=pick(sc.length?sc:t.squad);s.p.cup=s.p.cup||blankCup(s.pos.k);s.p.cup.goals++;if(seasonGoals)seasonGoals[s.p.id]=(seasonGoals[s.p.id]||0)+1}};
+  credit(A,ga);credit(B,gb);
+  return {as:ga,bs:gb};
+}
 function arcaneCup(live){
   const teams=live.map(cupTeam).filter(Boolean);
   if(teams.length<2)return;
   teams.sort((a,b)=>b.str-a.str);
-  let field=teams.slice(0,8);const seasonGoals={},hl=[];let finalM=null;
-  while(field.length>1){const next=[];
-    for(let i=0;i<field.length;i+=2){if(i+1>=field.length){next.push(field[i]);continue}
-      const only2=field.length===2,m=cupMatch(field[i],field[i+1],seasonGoals);next.push(m.win);if(m.hl.length)hl.push(m.hl[0]);if(only2)finalM=m}
-    field=next}
-  const champTeam=field[0],champ=champTeam.n,runner=finalM?finalM.lose.n:null;
+  const field=teams.slice(0,10);                        // the season's league
+  const seasonGoals={},results=[],T={};
+  for(const t of field)T[t.n.id]={id:t.n.id,name:t.n.name,w:0,d:0,l:0,gf:0,ga:0,pts:0};
+  for(let i=0;i<field.length;i++)for(let j=i+1;j<field.length;j++){
+    const A=field[i],B=field[j],m=leagueMatch(A,B,seasonGoals),ta=T[A.n.id],tb=T[B.n.id];
+    ta.gf+=m.as;ta.ga+=m.bs;tb.gf+=m.bs;tb.ga+=m.as;
+    if(m.as>m.bs){ta.w++;tb.l++;ta.pts+=3}else if(m.bs>m.as){tb.w++;ta.l++;tb.pts+=3}else{ta.d++;tb.d++;ta.pts++;tb.pts++}
+    results.push({a:A.n.id,b:B.n.id,as:m.as,bs:m.bs});
+  }
+  const table=Object.values(T).sort((x,y)=>y.pts-x.pts||(y.gf-y.ga)-(x.gf-x.ga)||y.gf-x.gf);
+  const byId=id=>field.find(t=>t.n.id===id),hl=[];let champTeam,runner=null,finalM=null;
+  const top=table.slice(0,Math.min(4,table.length)).map(r=>byId(r.id)).filter(Boolean);
+  if(top.length>=4){const s1=cupMatch(top[0],top[3],seasonGoals),s2=cupMatch(top[1],top[2],seasonGoals);
+    if(s1.hl[0])hl.push(s1.hl[0]);if(s2.hl[0])hl.push(s2.hl[0]);
+    finalM=cupMatch(s1.win,s2.win,seasonGoals);if(finalM.hl[0])hl.push(finalM.hl[0]);champTeam=finalM.win;runner=finalM.lose.n;}
+  else if(top.length>=2){finalM=cupMatch(top[0],top[1],seasonGoals);if(finalM.hl[0])hl.push(finalM.hl[0]);champTeam=finalM.win;runner=finalM.lose.n;}
+  else champTeam=top[0]||field[0];
+  const champ=champTeam.n;
   let mvpId=null,mvpG=-1;for(const id in seasonGoals)if(seasonGoals[id]>mvpG){mvpG=seasonGoals[id];mvpId=+id}
   const mvp=mvpId&&P(mvpId),capt=champTeam.squad[0].p;
   champ.prestige+=4;champ.wealth+=1;const prev=N;N=champ;for(const q of here())q.mood=Math.min(100,q.mood+8);N=prev;
   for(const s of champTeam.squad){s.p.cup=s.p.cup||blankCup(s.pos.k);s.p.cup.titles=(s.p.cup.titles||0)+1;s.p.fame=(s.p.fame||0)+2}
   if(mvp){mvp.cup=mvp.cup||blankCup('striker');mvp.cup.mvp=(mvp.cup.mvp||0)+1;mvp.fame=(mvp.fame||0)+5;if(!mvp.title&&mvp.cup.mvp>=2)setTitle(mvp,'the Cup Great')}
   if(capt&&!capt.title&&(capt.cup.titles||0)>=2)setTitle(capt,'Cup Champion');
-  N=champ;log(`${nn(champ)} won the Arcane Cup${runner?`, beating ${nn(runner)} ${finalM.ws}–${finalM.ls} in a final no ordinary person will ever hear about`:''}.${mvp?` ${nm(mvp)} was the standout, with ${mvpG} goal${mvpG===1?'':'s'} across the tournament.`:''}`,{w:1,k:'cup',cast:[mvp&&mvp.id,capt&&capt.id].filter(Boolean),cc:[champ.id,runner&&runner.id].filter(Boolean)});N=prev;
+  N=champ;log(`${nn(champ)} won the Arcane Cup${runner?`, beating ${nn(runner)} ${finalM.ws}–${finalM.ls} in a final no ordinary person will ever hear about`:''}.${mvp?` ${nm(mvp)} was the standout, with ${mvpG} goal${mvpG===1?'':'s'} across the season.`:''}`,{w:1,k:'cup',cast:[mvp&&mvp.id,capt&&capt.id].filter(Boolean),cc:[champ.id,runner&&runner.id].filter(Boolean)});N=prev;
   for(const h of hl.slice(0,2))log(h.t,{w:1,cast:h.cast});
-  G.cup=G.cup||{history:[]};G.cup.champ=champ.id;G.cup.runner=runner&&runner.id;G.cup.topScorer=mvp?mvp.id:null;G.cup.topGoals=mvpG;G.cup.year=Math.floor(day()/YD);
-  G.cup.history=G.cup.history||[];G.cup.history.unshift({y:G.cup.year,champ:champ.id,runner:runner&&runner.id,mvp:mvp?mvp.id:null,g:mvpG});if(G.cup.history.length>12)G.cup.history.pop();
+  const yr=Math.floor(day()/YD);
+  G.cup=G.cup||{history:[]};G.cup.champ=champ.id;G.cup.runner=runner&&runner.id;G.cup.topScorer=mvp?mvp.id:null;G.cup.topGoals=mvpG;G.cup.year=yr;
+  const scorers=Object.entries(seasonGoals).map(([id,g])=>({id:+id,g})).sort((a,b)=>b.g-a.g).slice(0,12);
+  G.cup.season={year:yr,table,results,scorers,champ:champ.id,runner:runner&&runner.id,mvp:mvp?mvp.id:null};
+  G.cup.history=G.cup.history||[];G.cup.history.unshift({y:yr,champ:champ.id,runner:runner&&runner.id,mvp:mvp?mvp.id:null,g:mvpG});if(G.cup.history.length>12)G.cup.history.pop();
   cupPayAndTrade(teams);
 }
 function graduation(live){
@@ -2517,6 +2546,21 @@ function renderFav(){
     h+='<div class="hint" style="margin-top:4px">A full standings & fixtures tab is coming next.</div>';}
   $('#fav').innerHTML=h;
 }
+function renderCup(){
+  const c=G.cup;
+  if(!c||!c.season){$('#cup').innerHTML=`<div class="box"><b>✦ The Arcane Cup</b><div class="hint" style="margin-top:4px">A secret, warded magic-sport contested across the cities each year. No season has finished yet — let the world run a year and the first standings will appear here.</div>${(c&&c.champ)?`<div class="hint" style="margin-top:4px">Reigning champion: <b>${esc((NA(c.champ)||{}).name||'—')}</b></div>`:''}</div>`;return}
+  const s=c.season,fav=new Set(nations().filter(n=>n.favTeam).map(n=>n.id));
+  const champ=NA(s.champ),runner=s.runner&&NA(s.runner),mvp=s.mvp&&P(s.mvp);
+  let h=`<div class="box"><b>✦ Arcane Cup — Season ${s.year}</b><div style="margin-top:3px">Champion: <b style="color:var(--arc)">${champ?esc(champ.name):'—'}</b>${runner?` <span class="hint">· beat ${esc(runner.name)} in the final</span>`:''}</div>${mvp?`<div class="hint">Player of the season: ${esc(mvp.first+' '+mvp.last)}${s.scorers[0]?` (${s.scorers[0].g} goals)`:''}</div>`:''}</div>`;
+  h+='<h3>Standings</h3><div class="cuptable"><div class="cuprow cuphead"><span>#</span><span>Team</span><span>P</span><span>W</span><span>D</span><span>L</span><span>GD</span><span>Pts</span></div>';
+  s.table.forEach((r,i)=>{const n=NA(r.id),gd=r.gf-r.ga,foll=fav.has(r.id);
+    h+=`<div class="cuprow${foll?' cupfav':''}"${n?` data-nation="${r.id}"`:''}><span>${i+1}</span><span>${foll?'★ ':''}${esc(r.name)}</span><span>${r.w+r.d+r.l}</span><span>${r.w}</span><span>${r.d}</span><span>${r.l}</span><span>${gd>0?'+':''}${gd}</span><span><b>${r.pts}</b></span></div>`});
+  h+='</div>';
+  if(s.scorers&&s.scorers.length){h+='<h3>Top scorers</h3>'+s.scorers.slice(0,8).map((sc,i)=>{const p=P(sc.id),n=p&&NA(p.n);return `<div class="row"${p?` data-id="${sc.id}"`:''}><span class="g" style="color:var(--dim)">${i+1}</span><span>${p?esc(p.first+' '+p.last):'a departed player'}<br><span class="hint">${n?esc(n.name):''}</span></span><span class="s">${sc.g} goal${sc.g===1?'':'s'}</span></div>`}).join('')}
+  if(s.results&&s.results.length){h+='<h3>Results</h3><div class="hint" style="margin-bottom:3px">This season’s fixtures.</div>'+s.results.slice().reverse().slice(0,30).map(r=>{const a=NA(r.a),b=NA(r.b);return `<div class="ent" style="padding:2px 0">${esc(a?a.name:'—')} <b>${r.as}–${r.bs}</b> ${esc(b?b.name:'—')}</div>`}).join('')}
+  if(c.history&&c.history.length){h+='<h3>Past champions</h3>'+c.history.map(x=>{const ch=NA(x.champ);return `<div class="ent" style="padding:2px 0"><span class="hint">Season ${x.y}:</span> ${esc(ch?ch.name:'—')}${x.runner?` <span class="hint">over ${esc((NA(x.runner)||{}).name||'—')}</span>`:''}</div>`}).join('')}
+  $('#cup').innerHTML=h;
+}
 function renderNations(){
   const list=nations().slice().sort((a,b)=>(a.empty-b.empty)||(b.prestige-a.prestige));
   const total=list.reduce((t,n)=>t+n.mem.length,0);
@@ -2677,7 +2721,7 @@ function ctrls(){const v=G.view&&NA(G.view);
   $('#yr').onclick=()=>{const n=G.lc||0;G._bulk=true;for(let i=0;i<YD*24;i++)step();G._bulk=false;banner(`A year passed. ${(G.lc||0)-n} new entries in the chronicle.`);save();ctrls()};
   if(v){$('#cb').onclick=()=>{colorBy=colorBy==='mood'?'clan':colorBy==='clan'?'magic':'mood';$('#cb').textContent='Color: '+(colorBy==='clan'?'house':colorBy)};$('#wm').onclick=toWorld;const kb=$('#keyBtn');if(kb)kb.onclick=openKey}}
 $('#speeds').onclick=e=>{const b=e.target.closest('[data-s]');if(b){speed=+b.dataset.s;document.querySelectorAll('#speeds [data-s]').forEach(x=>x.classList.toggle('on',x===b))}};
-function tab(t){document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));for(const k of ['log','fav','rep','nat','ppl','req','add','set'])$('#p-'+k).hidden=k!==t;if(t==='add'||t==='set')renderAdd();else if(t==='ppl')renderPeople();else if(t==='nat')renderNations();else if(t==='log')renderLog();else if(t==='rep')renderReplays();else if(t==='fav')renderFav();G.dirty=true}
+function tab(t){document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));for(const k of ['log','fav','cup','rep','nat','ppl','req','add','set'])$('#p-'+k).hidden=k!==t;if(t==='add'||t==='set')renderAdd();else if(t==='ppl')renderPeople();else if(t==='nat')renderNations();else if(t==='log')renderLog();else if(t==='rep')renderReplays();else if(t==='fav')renderFav();else if(t==='cup')renderCup();G.dirty=true}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 document.addEventListener('click',e=>{
   const gc=e.target.closest('[data-gocity]');if(gc){enter(+gc.dataset.gocity);$('#gq').value='';$('#gqr').style.display='none';return}
@@ -3722,6 +3766,7 @@ function frame(now){
     if(G.dirty){G.dirty=false;if(!$('#p-log').hidden)renderLog();if(!$('#p-rep').hidden)renderReplays();if(!$('#p-nat').hidden)renderNations();if(!$('#p-add').hidden){renderRecent();renderFallen();renderTriggers()}
       if($('#sheet').style.display==='flex'&&sheetKind&&speed&&speed<40&&$('#card').scrollTop<20&&sheetKind[0]==='p'&&(document.activeElement||{}).id!=='pnote')legend(sheetKind[1])}}
   if(!$('#p-fav').hidden&&Date.now()-(G._favT||0)>1200){G._favT=Date.now();renderFav()}   // Faves hub refreshes on its own gentle cadence (log scan is heavier)
+  if(!$('#p-cup').hidden&&Date.now()-(G._cupT||0)>2000){G._cupT=Date.now();renderCup()}
   if(Date.now()-lastSave>30000){lastSave=Date.now();save()}
   requestAnimationFrame(frame);
 }
