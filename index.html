@@ -2794,7 +2794,7 @@ let redrawArm=0;$('#redrawAll').onclick=()=>{
   G._bulk=true;let k=0;for(const n of nations())if(!n.empty){regenCity(n);k++}G._bulk=false;
   HC.clear&&HC.clear();if(G.view)size();save();G.dirty=true;$('#redrawMsg').textContent=`Redrew ${k} cit${k===1?'y':'ies'}.`;
 };
-cv.addEventListener('click',e=>{
+$('#mapwrap').addEventListener('click',e=>{          // on mapwrap, not cv: pointer capture during pan/pinch retargets the click to mapwrap
   if(mapMoved){mapMoved=false;return}                 // the gesture was a pan/pinch, not a tap
   if(roomView){const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*(W*cell),py=(e.clientY-r.top)/r.height*(H*cell);
     let hit=null,hd=cell*1.9;for(const hh of roomHits){const d=Math.hypot(hh.x-px,hh.y-py);if(d<hd){hd=d;hit=hh}}
