@@ -2718,7 +2718,7 @@ const SPEEDS=[['Pause',0],['Linger',0.2],['Watch',0.5],['Play',2],['Fast',10],['
 function ctrls(){const v=G.view&&NA(G.view);
   $('#speeds').innerHTML=SPEEDS.map(([l,s])=>`<button data-s="${s}" class="${s===speed?'on':''}">${l}</button>`).join('')+'<button id="yr">Skip a year</button>'+(v?'<button id="cb">Color: '+(colorBy==='clan'?'house':colorBy)+'</button><button id="keyBtn">Key</button><button id="wm">World map</button>':'');
   if(!replayMode&&((G.timeline&&G.timeline.length>1)||(vwOn&&vwMeta&&vwMeta.tlLen>1))){$('#speeds').insertAdjacentHTML('beforeend','<button id="histBtn">⏪ History</button>');$('#histBtn').onclick=async()=>{   // host and viewer alike can scrub history
-    if(vwOn){try{const tl=await fbGet('live/tl');if(tl&&tl.list&&tl.list.length>((G.timeline&&G.timeline.length)||0))G.timeline=tl.list;}catch(e){}}  // pull the host's shared history first
+    if(vwOn){try{const idx=await fbGet('live/tli');if(idx&&idx.length){const list=[];for(const m of idx){let e=vwTlCache[m.tick];if(!e){const gz=await fbGet('live/tlz/'+m.tick);if(gz)e=vwTlCache[m.tick]={tick:m.tick,day:m.day,yr:m.yr,pop:m.pop,gz};}if(e)list.push(e)}list.sort((a,b)=>a.tick-b.tick);if(list.length)G.timeline=list;}}catch(e){}}  // pull only the snapshots we don't already have
     if(enterReplay()){replayLoad(0);renderTimebar()}}}
   $('#yr').onclick=()=>{const n=G.lc||0;G._bulk=true;for(let i=0;i<YD*24;i++)step();G._bulk=false;banner(`A year passed. ${(G.lc||0)-n} new entries in the chronicle.`);save();ctrls()};
   if(v){$('#cb').onclick=()=>{colorBy=colorBy==='mood'?'clan':colorBy==='clan'?'magic':'mood';$('#cb').textContent='Color: '+(colorBy==='clan'?'house':colorBy)};$('#wm').onclick=toWorld;const kb=$('#keyBtn');if(kb)kb.onclick=openKey}}
@@ -3602,7 +3602,7 @@ function fbGet(path){const c=fbCfg();if(!c)return Promise.resolve(null);return f
 function loadWorld(txt){let o=JSON.parse(txt);if(o.w){ARCH=o.a||{};o=o.w}else ARCH={};const g=unpack(o);if(!g.people||!g.nations)throw new Error('bad save');G=g;migrate();HC.clear();}
 function rebaseWorld(){loadWorld(fullSave());}   // reload own state → canonical reload basis (proven lockstep)
 
-let bcOn=false,bcKfId=0,bcKfTick=0,bcKfHash=0,bcTimer=null,bcMetaN=0,bcBusy=false,bcLastInp=-1,bcIdle=true,bcCheckN=0,bcTlTip=-1,bcTlLen=-1;
+let bcOn=false,bcKfId=0,bcKfTick=0,bcKfHash=0,bcTimer=null,bcMetaN=0,bcBusy=false,bcLastInp=-1,bcIdle=true,bcCheckN=0,bcTlSent=new Set();
 const BC_KF_TICKS=100; // keyframe at most every ~5 min (100 × 3s) while watched
 function bcMsg(t){const m=$('#fbSyncMsg');if(m)m.textContent=t;}
 // how many viewers have sent a heartbeat in the last 20s
@@ -3622,9 +3622,13 @@ async function bcKeyframe(){
 async function bcMeta(){
   const log=G.inputLog||[],lastInp=log.length?log[log.length-1].id:0;
   if(log.length!==bcLastInp){await fbPut('live/inp',{kfId:bcKfId,events:log});bcLastInp=log.length;} // only re-send the log when it changed
-  const tl=G.timeline||[],tlTip=tl.length?tl[tl.length-1].tick:-1;
-  if(tl.length>1&&(tlTip!==bcTlTip||tl.length!==bcTlLen)){bcTlTip=tlTip;bcTlLen=tl.length;try{await fbPut('live/tl',{tip:tlTip,list:tl})}catch(e){}} // share the host's history so viewers can scrub it (changes ~once/in-game year)
-  await fbPut('live/meta',{tick:G.tick,hash:worldHash(),kfId:bcKfId,kfTick:bcKfTick,kfHash:bcKfHash,lastInp,ver:APPVER,tlLen:tl.length,tlTip,at:Date.now()});
+  // share history incrementally: each year-snapshot is its own key; upload only new ones (newest first, one per cycle so there's no spike), prune dropped ones
+  const tl=G.timeline||[],cur=new Set(tl.map(c=>c.tick));let idxDirty=false;
+  for(const t of [...bcTlSent])if(!cur.has(t)){bcTlSent.delete(t);idxDirty=true;fbPut('live/tlz/'+t,null).catch(()=>{})}
+  const missing=tl.filter(c=>!bcTlSent.has(c.tick));
+  if(missing.length){const c=missing[missing.length-1];try{await fbPut('live/tlz/'+c.tick,c.gz);bcTlSent.add(c.tick);idxDirty=true}catch(e){}}
+  if(idxDirty){try{await fbPut('live/tli',tl.filter(c=>bcTlSent.has(c.tick)).map(c=>({tick:c.tick,day:c.day,yr:c.yr,pop:c.pop})))}catch(e){}}
+  await fbPut('live/meta',{tick:G.tick,hash:worldHash(),kfId:bcKfId,kfTick:bcKfTick,kfHash:bcKfHash,lastInp,ver:APPVER,tlLen:bcTlSent.size,at:Date.now()});
 }
 async function bcTick(){
   if(replayMode)return;                                 // never broadcast the replay view
@@ -3641,7 +3645,7 @@ async function bcTick(){
   if(bcMetaN%BC_KF_TICKS===0&&worldHash()!==bcKfHash)await bcKeyframe(); // periodic keyframe, skipped if nothing changed
   else await bcMeta();
 }
-function bcStart(){if(!fbCfg())return;bcStop();bcOn=true;bcMetaN=0;bcLastInp=-1;bcIdle=true;bcCheckN=0;try{localStorage.setItem('leyline.sync','push')}catch(e){}
+function bcStart(){if(!fbCfg())return;bcStop();bcOn=true;bcMetaN=0;bcLastInp=-1;bcIdle=true;bcCheckN=0;bcTlSent=new Set();try{localStorage.setItem('leyline.sync','push')}catch(e){}
   bcMsg('Broadcast armed — a snapshot is sent only when someone opens the viewer link. Share it below.');
   bcTimer=setInterval(bcTick,3000);
   reqCheckN=0;renderReqQueue(null);
@@ -3652,7 +3656,7 @@ function viewerLink(){const u=location.origin+location.pathname,room=(($('#fbRoo
 function updateBcUI(){const b=$('#fbBroadcast');if(b)b.classList.toggle('on',bcOn);const l=$('#viewerLink');if(l)l.textContent=bcOn?viewerLink():'';}
 
 /* ---------- viewer ---------- */
-let vwOn=false,vwRoom='',vwTimer=null,vwTarget=0,vwKfId=0,vwLastInp=0,vwPending=null,vwMeta=null,vwVerBad=false,vwBusy=false;
+let vwOn=false,vwRoom='',vwTimer=null,vwTarget=0,vwKfId=0,vwLastInp=0,vwPending=null,vwMeta=null,vwVerBad=false,vwBusy=false,vwTlCache={};
 async function vwLoadKeyframe(){
   if(replayMode)return false;                              // don't overwrite the world while the viewer is scrubbing
   const kf=await fbGet('live/kf');if(!kf||(!kf.gz&&!kf.raw))return false;
