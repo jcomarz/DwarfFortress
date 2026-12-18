@@ -2149,12 +2149,12 @@ async function captureCheckpoint(){
   try{const tick=G.tick,d0=day();G.timeline=G.timeline||[];
     if(G.timeline.length&&G.timeline[G.timeline.length-1].tick===tick)return;
     const str=saveSansTimeline(),gz=await gzB64(str);                 // snapshot without the checkpoint list itself (no nesting blow-up)
-    if(gz){G.timeline.push({tick,day:d0,yr:Math.floor(d0/YD),pop:G.ids.reduce((t,id)=>{const p=G.people[id];return t+(p&&isLive(p)?1:0)},0),gz});thinTimeline();if(G.timeline.length===2&&!replayMode&&!vwOn)ctrls()}
+    if(gz){G.timeline.push({tick,day:d0,yr:Math.floor(d0/YD),pop:G.ids.reduce((t,id)=>{const p=G.people[id];return t+(p&&isLive(p)?1:0)},0),gz});thinTimeline();if(G.timeline.length===2&&!replayMode)ctrls()}
   }catch(e){}finally{capBusy=false}
 }
 function thinTimeline(){const t=G.timeline;if(!t||t.length<=48)return;const recent=t.slice(-18),old=t.slice(0,-18).filter((c,i)=>i%5===0);G.timeline=old.concat(recent).slice(-48)}
 function enterReplay(){
-  if(replayMode||vwOn||!(G.timeline&&G.timeline.length))return false;
+  if(replayMode||!(G.timeline&&G.timeline.length))return false;   // viewers may scrub too; their live-sync loop is paused while replayMode is on
   replayLive=fullSave();replayTimeline=G.timeline;replayTip=G.tick;replayWasSpeed=speed||1;speed=0;replayMode=true;
   document.body.classList.add('replay-mode');return true;
 }
@@ -2717,7 +2717,7 @@ function pinPerson(id){const p=P(id);if(!p)return;const n=NA(p.n);sel=id;if(n&&!
 const SPEEDS=[['Pause',0],['Linger',0.2],['Watch',0.5],['Play',2],['Fast',10],['Faster',48],['Blur',240]];
 function ctrls(){const v=G.view&&NA(G.view);
   $('#speeds').innerHTML=SPEEDS.map(([l,s])=>`<button data-s="${s}" class="${s===speed?'on':''}">${l}</button>`).join('')+'<button id="yr">Skip a year</button>'+(v?'<button id="cb">Color: '+(colorBy==='clan'?'house':colorBy)+'</button><button id="keyBtn">Key</button><button id="wm">World map</button>':'');
-  if(!vwOn&&!replayMode&&G.timeline&&G.timeline.length>1){$('#speeds').insertAdjacentHTML('beforeend','<button id="histBtn">⏪ History</button>');$('#histBtn').onclick=()=>{if(enterReplay()){replayLoad(0);renderTimebar()}}}
+  if(!replayMode&&G.timeline&&G.timeline.length>1){$('#speeds').insertAdjacentHTML('beforeend','<button id="histBtn">⏪ History</button>');$('#histBtn').onclick=()=>{if(enterReplay()){replayLoad(0);renderTimebar()}}}   // host and viewer alike can scrub history
   $('#yr').onclick=()=>{const n=G.lc||0;G._bulk=true;for(let i=0;i<YD*24;i++)step();G._bulk=false;banner(`A year passed. ${(G.lc||0)-n} new entries in the chronicle.`);save();ctrls()};
   if(v){$('#cb').onclick=()=>{colorBy=colorBy==='mood'?'clan':colorBy==='clan'?'magic':'mood';$('#cb').textContent='Color: '+(colorBy==='clan'?'house':colorBy)};$('#wm').onclick=toWorld;const kb=$('#keyBtn');if(kb)kb.onclick=openKey}}
 $('#speeds').onclick=e=>{const b=e.target.closest('[data-s]');if(b){speed=+b.dataset.s;document.querySelectorAll('#speeds [data-s]').forEach(x=>x.classList.toggle('on',x===b))}};
@@ -3650,15 +3650,16 @@ function updateBcUI(){const b=$('#fbBroadcast');if(b)b.classList.toggle('on',bcO
 /* ---------- viewer ---------- */
 let vwOn=false,vwRoom='',vwTimer=null,vwTarget=0,vwKfId=0,vwLastInp=0,vwPending=null,vwMeta=null,vwVerBad=false,vwBusy=false;
 async function vwLoadKeyframe(){
+  if(replayMode)return false;                              // don't overwrite the world while the viewer is scrubbing
   const kf=await fbGet('live/kf');if(!kf||(!kf.gz&&!kf.raw))return false;
-  const save=kf.gz?await ungzB64(kf.gz):kf.raw;loadWorld(save);
+  const save=kf.gz?await ungzB64(kf.gz):kf.raw;const keepTl=G.timeline;loadWorld(save);if(keepTl&&keepTl.length)G.timeline=keepTl;  // viewers keep their own scrub history across keyframes
   vwKfId=kf.id;vwPending=null;vwVerBad=(kf.ver!==APPVER);
   const inp=await fbGet('live/inp');if(inp&&inp.events){G.inputLog=[];appliedInputs.clear();mergeInputs(inp.events);markInputsApplied();}
   vwLastInp=(G.inputLog.length?G.inputLog[G.inputLog.length-1].id:0);
   G.dirty=true;return true;
 }
 async function vwPoll(){
-  if(vwBusy)return;vwBusy=true;
+  if(vwBusy||replayMode)return;vwBusy=true;   // sync is paused while scrubbing history; resumes on Exit replay
   try{const meta=await fbGet('live/meta');if(meta){vwMeta=meta;vwTarget=meta.tick;vwVerBad=(meta.ver!==APPVER);
     if((meta.lastInp||0)>vwLastInp){const inp=await fbGet('live/inp');if(inp&&inp.events){mergeInputs(inp.events);vwLastInp=inp.events.length?inp.events[inp.events.length-1].id:vwLastInp;}}
     if(meta.kfId>vwKfId&&!vwPending)vwPending={id:meta.kfId,tick:meta.kfTick,hash:meta.kfHash};
@@ -3667,7 +3668,7 @@ async function vwPoll(){
   vwBusy=false;
 }
 async function vwAdoptPending(){
-  if(!vwPending||vwBusy)return;vwBusy=true;
+  if(!vwPending||vwBusy||replayMode)return;vwBusy=true;
   try{if(!vwVerBad&&worldHash()===vwPending.hash){rebaseWorld();vwKfId=vwPending.id;vwPending=null;}  // in sync → free local rebase
     else{await vwLoadKeyframe();}                                                                      // drifted/new → pull
   }catch(e){try{await vwLoadKeyframe()}catch(_){}}
